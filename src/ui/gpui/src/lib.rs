@@ -102,10 +102,7 @@ impl Launch {
     pub fn run(self, cx: &mut App) {
         let mut startup = self.startup;
         startup.done("platform");
-        // Text is drawn in grey levels, as GPUI 0.2.2 drew it and as the
-        // web UI's look was measured against: this GPUI would use the
-        // system's ClearType (coloured edges) where it is on.
-        cx.set_text_rendering_mode(gpui::TextRenderingMode::Grayscale);
+        cx.set_text_rendering_mode(text_rendering_mode());
         ui::keys::bind(cx);
 
         let (engine, store) = start_engine();
@@ -370,6 +367,19 @@ fn say_once_connected(engine: Arc<dyn engine::Engine>, text: String) {
 /// Start in the theme the environment names, else the one remembered, else
 /// the default.
 ///
+/// How glyph edges are drawn. Grey levels by default, as GPUI 0.2.2 drew them
+/// and as the web UI's look was measured against. `FANCY_GPUI_TEXT=subpixel`
+/// draws them ClearType-style, with coloured edges as Chrome draws its text;
+/// GPUI falls back to grey levels on a GPU without dual-source blending.
+/// `platform` takes whatever the system says (ClearType where it is on).
+fn text_rendering_mode() -> gpui::TextRenderingMode {
+    match std::env::var("FANCY_GPUI_TEXT").as_deref() {
+        Ok("subpixel") => gpui::TextRenderingMode::Subpixel,
+        Ok("platform") => gpui::TextRenderingMode::PlatformDefault,
+        _ => gpui::TextRenderingMode::Grayscale,
+    }
+}
+
 /// `FANCY_GPUI_THEME` and `FANCY_GPUI_MODE` (`light`/`dark`/`system`) override what
 /// is stored, for looking at a theme without choosing it.
 fn install_theme(store: Option<&store::Store>, cx: &mut App) {
