@@ -35,6 +35,15 @@ pub(crate) enum PluginTask {
     /// Switch one off and on again, which has the server read its settings
     /// again without a restart.
     Reload { name: String },
+    /// Install one from the marketplace.
+    Install {
+        marketplace_id: String,
+        version: Option<String>,
+        manifest_url: String,
+        /// The SHA-256 of the manifest as it was read here: the server
+        /// refuses one that hashes otherwise.
+        expected_sha256: Option<String>,
+    },
     /// Remove one.
     Uninstall { name: String },
 }

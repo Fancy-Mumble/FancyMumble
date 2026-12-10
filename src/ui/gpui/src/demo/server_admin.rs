@@ -123,6 +123,23 @@ impl Desk {
                 }
                 (name.clone(), "set_enabled")
             }
+            PluginTask::Install {
+                marketplace_id,
+                version,
+                ..
+            } => {
+                if !refused {
+                    self.plugins.push(AdminPlugin {
+                        name: marketplace_id.clone(),
+                        version: version.clone().unwrap_or_default(),
+                        enabled: true,
+                        loaded: true,
+                        marketplace_id: Some(marketplace_id.clone()),
+                        ..AdminPlugin::default()
+                    });
+                }
+                (marketplace_id.clone(), "install")
+            }
             PluginTask::Uninstall { name } => {
                 if !refused {
                     self.plugins.retain(|one| one.name != *name);

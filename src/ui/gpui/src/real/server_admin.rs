@@ -49,6 +49,16 @@ impl Shared {
                     .await?;
                 engine.set_server_plugin_enabled(name, true).await
             }
+            PluginTask::Install {
+                marketplace_id,
+                version,
+                manifest_url,
+                expected_sha256,
+            } => {
+                engine
+                    .install_server_plugin(marketplace_id, version, manifest_url, expected_sha256)
+                    .await
+            }
             PluginTask::Uninstall { name } => engine.uninstall_server_plugin(name).await,
         }
     }
@@ -60,6 +70,9 @@ fn named(task: &PluginTask) -> (Option<String>, Option<&'static str>) {
         PluginTask::List => (None, None),
         PluginTask::Enable { name, .. } | PluginTask::Reload { name } => {
             (Some(name.clone()), Some("set_enabled"))
+        }
+        PluginTask::Install { marketplace_id, .. } => {
+            (Some(marketplace_id.clone()), Some("install"))
         }
         PluginTask::Uninstall { name } => (Some(name.clone()), Some("uninstall")),
     }
