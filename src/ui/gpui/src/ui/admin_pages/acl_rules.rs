@@ -19,7 +19,7 @@ use crate::words::t;
 /// The server's permissions as the web UI's grid lists them: Mumble's bit,
 /// what it is called there, and whether it means something at the root
 /// only (offered there alone).
-pub(super) const PERMISSIONS: [(u32, &str, bool); 26] = [
+pub(crate) const PERMISSIONS: [(u32, &str, bool); 26] = [
     (0x1, "Write", false),
     (0x2, "Traverse", false),
     (0x4, "Enter", false),

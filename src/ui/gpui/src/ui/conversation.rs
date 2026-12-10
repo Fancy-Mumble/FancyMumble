@@ -1468,6 +1468,12 @@ impl DrawnBody {
         }
     }
 
+    /// Whether it is a stand-in while the whole of it is read: a message
+    /// held light, its pictures being read back.
+    pub(super) const fn is_reading(&self) -> bool {
+        self.reading.is_some()
+    }
+
     /// This stand-in, while `reading` reads the whole of it.
     fn while_reading(&self, reading: gpui::Task<()>) -> Self {
         Self {

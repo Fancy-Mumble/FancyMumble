@@ -433,6 +433,7 @@ fn own_card(own: Option<crate::engine::Session>) -> super::super::Info {
         profile: None,
         name_family: None,
         banner: None,
+        channel: super::super::channel_sheet::State::default(),
         written: super::super::card::Written::default(),
         hover: None,
         anchor: None,

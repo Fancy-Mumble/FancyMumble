@@ -15,6 +15,7 @@ mod band_tabs;
 mod card;
 mod certificates;
 mod channel_form;
+mod channel_sheet;
 mod connect;
 mod cropper;
 mod conversation;
@@ -79,6 +80,8 @@ mod tests_embeds;
 mod tests_player;
 #[cfg(test)]
 mod tests_format_bar;
+#[cfg(test)]
+mod tests_channel_sheet;
 #[cfg(test)]
 mod tests_keyboard;
 #[cfg(test)]
@@ -199,6 +202,9 @@ pub(super) struct Info {
     /// The family their name is set in, where their profile names a face.
     name_family: Option<gpui::SharedString>,
     banner: Option<Arc<gpui::Image>>,
+    /// For a channel: the look its description carries, and what its
+    /// sheet keeps while it is open.
+    channel: channel_sheet::State,
     /// For a user: what they wrote about themselves, as their card shows it.
     written: card::Written,
     /// Where the pointer rested to ask for it, for a card that floats
@@ -1226,6 +1232,9 @@ impl Shell {
             // A description or a welcome is a page, drawn as the web client
             // draws one.
             info.body = Some(Arc::new(conversation::DrawnBody::read("")));
+            if let Subject::Channel(_) = subject {
+                info.channel.read(&html);
+            }
             self.read_page(html, cx, move |shell, page, _| {
                 if let Some(info) = shell.info.as_mut().filter(|info| info.subject == subject) {
                     info.page = Some(page);
@@ -1273,28 +1282,19 @@ impl Shell {
                 .find(|session| session.active)
                 .map(|session| session.name.clone()),
         };
-        // A channel's facts are in hand; anybody else's are asked for.
-        let facts = match subject {
-            Subject::Channel(id) => self
-                .snapshot
-                .channels
-                .iter()
-                .find(|channel| channel.id == id)
-                .map(|channel| {
-                    about::channel_facts(channel, &self.snapshot.channels, &self.snapshot.users)
-                }),
-            _ => None,
-        };
         self.info = Some(Info {
             subject,
             title: title.unwrap_or_default(),
             body: None,
             page: None,
-            facts: facts.unwrap_or_default(),
+            // A channel's sheet reads its facts off the tree as it is drawn;
+            // anybody else's are asked for.
+            facts: Vec::new(),
             devices: Vec::new(),
             profile: None,
             name_family: None,
             banner: None,
+            channel: channel_sheet::State::default(),
             written: card::Written::default(),
             hover: None,
             anchor: None,
@@ -1310,6 +1310,17 @@ impl Shell {
                 field.clear();
                 field.set_placeholder(line.unwrap_or_default());
             });
+        }
+        // Who holds a sealed channel's key is a round trip, asked for as
+        // its sheet opens.
+        if let Subject::Channel(id) = subject
+            && self
+                .snapshot
+                .channels
+                .iter()
+                .any(|channel| channel.id == id && channel.history)
+        {
+            self.engine.ask_key_holders(id);
         }
         self.engine.about(subject);
         cx.notify();
@@ -2672,6 +2683,16 @@ impl Shell {
                     shell.children(card::render(self, info, theme, window, cx))
                 }
                 Subject::User(_) => shell.children(user_sheet::render(self, info, theme, window, cx)),
+                // A channel gone from the tree has nothing left to describe.
+                Subject::Channel(id) => shell.children(
+                    self.snapshot
+                        .channels
+                        .iter()
+                        .find(|channel| channel.id == id)
+                        .map(|channel| {
+                            channel_sheet::render(self, info, channel, theme, window, cx)
+                        }),
+                ),
                 _ => shell.child(menu::render_info(self, info, theme, cx)),
             })
     }

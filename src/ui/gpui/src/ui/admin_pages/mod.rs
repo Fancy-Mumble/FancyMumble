@@ -34,6 +34,7 @@ use crate::rights::Right;
 use crate::theme::Theme;
 use crate::words::t;
 
+pub(super) use acl_rules::PERMISSIONS;
 pub(super) use users::Act;
 
 /// The channel a server keeps its roles in, as groups.

@@ -1277,12 +1277,13 @@ fn a_room_behind_a_password_shows_its_lock_and_asks_before_it_is_joined(cx: &mut
     // What it is, is in its sheet.
     right_click(cx, "channel-2");
     click(cx, "menu-About this channel");
+    assert!(cx.debug_bounds("channel-sheet").is_some());
+    assert!(cx.debug_bounds("channel-kind").is_some());
     shell.read_with(cx, |shell, _| {
-        let info = shell.info.as_ref().expect("its sheet");
-        let kind = info.facts.iter().find(|(name, _)| name.as_ref() == "Kind");
+        let channel = shell.snapshot.channels.iter().find(|c| c.id == 2);
         assert_eq!(
-            kind.map(|(_, value)| value.as_ref()),
-            Some("Behind a password")
+            channel.map(super::about::kind).as_deref(),
+            Some("Restricted")
         );
     });
 }
