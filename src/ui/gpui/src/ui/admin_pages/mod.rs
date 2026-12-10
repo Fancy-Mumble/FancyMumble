@@ -15,12 +15,15 @@ mod acl_rules;
 mod acl_view;
 mod bans;
 mod bans_view;
+mod countries;
 mod role_display;
 mod role_grants;
 mod role_members;
 mod roles;
 mod roles_page;
 mod roles_view;
+mod server_settings;
+mod server_settings_view;
 mod users;
 mod users_view;
 
@@ -29,11 +32,13 @@ use gpui::{
 };
 
 use super::Shell;
-use crate::engine::{Acl, Ban, Registered};
+use crate::engine::{Acl, AdminNews, Ban, Registered};
 use crate::rights::Right;
 use crate::theme::Theme;
 use crate::words::t;
 
+#[cfg(test)]
+pub(super) use server_settings::ANSWER as SETTINGS_ANSWER;
 pub(super) use users::Act;
 
 /// The channel a server keeps its roles in, as groups.
@@ -46,10 +51,17 @@ pub(super) enum AdminPage {
     Roles,
     Bans,
     Acl,
+    ServerSettings,
 }
 
 impl AdminPage {
-    pub(super) const ALL: [Self; 4] = [Self::Users, Self::Roles, Self::Bans, Self::Acl];
+    pub(super) const ALL: [Self; 5] = [
+        Self::Users,
+        Self::Roles,
+        Self::Bans,
+        Self::Acl,
+        Self::ServerSettings,
+    ];
 
     /// What the web UI calls it (`AdminPageId`); its entry in the column
     /// is `admin-<id>`.
@@ -59,6 +71,7 @@ impl AdminPage {
             Self::Roles => "roles",
             Self::Bans => "bans",
             Self::Acl => "acl",
+            Self::ServerSettings => "serverSettings",
         }
     }
 
@@ -74,6 +87,7 @@ impl AdminPage {
             Self::Roles => t!("Roles"),
             Self::Bans => t!("Ban List"),
             Self::Acl => t!("Channels / ACL"),
+            Self::ServerSettings => t!("Server settings"),
         }
     }
 
@@ -96,6 +110,9 @@ impl AdminPage {
                 .channels
                 .iter()
                 .any(|channel| channel.rights.has(Right::WRITE)),
+            // The server says its settings, and takes them, only from who
+            // may write the root's rules.
+            Self::ServerSettings => root.has(Right::WRITE),
         }
     }
 }
@@ -107,6 +124,7 @@ pub(super) struct Open {
     roles: Option<roles_page::RolesPage>,
     bans: Option<bans::Bans>,
     acl: Option<acl_page::AclPage>,
+    settings: Option<server_settings::SettingsPage>,
 }
 
 impl Shell {
@@ -125,12 +143,14 @@ impl Shell {
             roles: None,
             bans: None,
             acl: None,
+            settings: None,
         });
         match page {
             AdminPage::Users => self.open_users(cx),
             AdminPage::Roles => self.open_roles(None, cx),
             AdminPage::Bans => self.open_bans(),
             AdminPage::Acl => self.open_acl_page(None, cx),
+            AdminPage::ServerSettings => self.open_server_settings(cx),
         }
         cx.notify();
     }
@@ -160,7 +180,11 @@ impl Shell {
         let dismissed = open.users.as_mut().is_some_and(users::Users::dismiss)
             || open.bans.as_mut().is_some_and(bans::Bans::dismiss)
             || open.roles.as_mut().is_some_and(roles_page::RolesPage::dismiss)
-            || open.acl.as_mut().is_some_and(acl_page::AclPage::dismiss);
+            || open.acl.as_mut().is_some_and(acl_page::AclPage::dismiss)
+            || open
+                .settings
+                .as_mut()
+                .is_some_and(server_settings::SettingsPage::dismiss);
         if dismissed {
             cx.notify();
         }
@@ -178,6 +202,16 @@ impl Shell {
         };
         users.take(accounts);
         self.refilter_users(&theme, cx);
+    }
+
+    /// The server said something to the pages of its administration: for
+    /// the page it is about, if that is open.
+    pub(super) fn admin_news(&mut self, news: &AdminNews, cx: &mut Context<Self>) {
+        match news {
+            AdminNews::Settings | AdminNews::SettingsRefused(_) => {
+                self.server_settings_news(news, cx);
+            }
+        }
     }
 
     /// The server sent its bans: for the page that lists them, if it is
@@ -219,6 +253,9 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> O
         }
         AdminPage::Bans => bans_view::render(open.bans.as_ref()?, theme, cx),
         AdminPage::Acl => acl_view::render(shell, open.acl.as_ref()?, theme, cx),
+        AdminPage::ServerSettings => {
+            server_settings_view::render(open.settings.as_ref()?, theme, cx)
+        }
     };
     Some(
         div()

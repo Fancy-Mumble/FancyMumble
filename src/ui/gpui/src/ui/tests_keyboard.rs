@@ -5,6 +5,7 @@
 
 use gpui::{Focusable, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext};
 
+use super::admin_pages::AdminPage;
 use super::kit;
 use super::settings::Page;
 use super::tests::{click, shell, shell_on};
@@ -52,7 +53,7 @@ fn walk(cx: &mut VisualTestContext, key: &'static str, times: usize) -> Vec<Opti
 fn tab_walks_the_settings_page_in_the_order_it_is_drawn_and_shift_tab_walks_back(
     cx: &mut TestAppContext,
 ) {
-    let (_shell, _engine, cx) = shell(cx);
+    let (shell, _engine, cx) = shell(cx);
     cx.simulate_keystrokes("ctrl-,");
     // Round the whole window once, and once more to see where it closes.
     let walked = walk(cx, "tab", 200);
@@ -70,8 +71,14 @@ fn tab_walks_the_settings_page_in_the_order_it_is_drawn_and_shift_tab_walks_back
     // text sizes and its picture.
     let mut page: Vec<String> = vec!["settings-close".to_owned()];
     page.extend(Page::ALL.map(|entry| format!("settings-{}", entry.id())));
-    // What the demo's administrator may look after.
-    page.extend(["admin-users", "admin-roles", "admin-bans", "admin-acl"].map(String::from));
+    // What the demo's administrator may look after, in the web UI's order.
+    page.extend(shell.read_with(cx, |shell, _| {
+        AdminPage::ALL
+            .into_iter()
+            .filter(|admin| admin.allowed(shell))
+            .map(|admin| format!("admin-{}", admin.id()))
+            .collect::<Vec<_>>()
+    }));
     page.extend(
         Catalog::get()
             .entries(Mode::Dark)
