@@ -18,6 +18,7 @@ pub mod jumps;
 pub mod privacy;
 pub mod reset;
 pub mod gifs;
+pub mod invites;
 pub mod legacy_picture;
 pub mod sharing;
 pub mod livery;
@@ -331,6 +332,8 @@ pub enum EngineEvent {
     /// The server said the settings an operator may change: read
     /// [`EngineHandle::server_settings`] again.
     ServerSettings,
+    /// The server answered a request about invites.
+    Invites(invites::InvitesAnswer),
 }
 
 /// What a server says of itself once connected.
@@ -1489,6 +1492,7 @@ impl EngineEvent {
             CoreEvent::OnboardingResponse(response) => Self::OnboardingResponse(response),
             CoreEvent::PluginRegistry(_) => Self::PluginsChanged,
             CoreEvent::ServerSettings(_) => Self::ServerSettings,
+            CoreEvent::Invites(payload) => Self::Invites(invites::InvitesAnswer::of(payload)?),
             _ => return None,
         })
     }

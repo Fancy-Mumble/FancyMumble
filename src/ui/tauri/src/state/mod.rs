@@ -38,6 +38,7 @@ mod handler;
 pub(crate) mod host;
 pub(crate) use handler::link_preview::LinkEmbed;
 pub(crate) use handler::gifs::{GifPagePayload, GifRefusedPayload, GifSupportPayload};
+pub(crate) use handler::invites::{InvitePayload, InvitesPayload};
 pub(crate) use handler::{LiveryPalette, LiverySnapshot, data_uri, to_snapshot};
 mod account;
 mod account_seal;

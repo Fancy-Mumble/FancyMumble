@@ -1781,6 +1781,19 @@ pub(crate) trait Engine: Send + Sync + 'static {
         let _ = changed;
     }
 
+    /// Ask for the local user's own invites, or everybody's (`everyone`),
+    /// as the request `request`. Answered with [`InvitesNews::Listed`] or
+    /// [`InvitesNews::Refused`]; a server without invites never answers.
+    fn list_invites(&self, request: SharedString, everyone: bool) {
+        let _ = (request, everyone);
+    }
+
+    /// Revoke the invite `code`, as the request `request`. Answered with
+    /// [`InvitesNews::Revoked`] or [`InvitesNews::Refused`].
+    fn revoke_invite(&self, request: SharedString, code: SharedString) {
+        let _ = (request, code);
+    }
+
     /// Where the Signal bridge stands; `None` where nothing could say.
     /// Looks on the disk: ask when it is about to be shown, not each frame.
     fn signal_bridge(&self) -> Option<SignalBridge> {

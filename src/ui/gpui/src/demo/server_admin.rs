@@ -1,8 +1,8 @@
 //! What the demo server keeps for the pages of its administration that are
 //! not lists of people: its settings, said only when asked, as Starling
-//! says them.
+//! says them; and its open invites.
 
-use crate::engine::{ServerSetting, ServerSettingsSnapshot};
+use crate::engine::{InviteInfo, ServerSetting, ServerSettingsSnapshot};
 
 /// What the demo server keeps.
 #[derive(Debug)]
@@ -15,6 +15,27 @@ pub(crate) struct ServerAdmin {
     pub silent: bool,
     /// What the passwords among them were last set to; never said back.
     pub secrets: Vec<(String, String)>,
+    /// The open invites.
+    pub invites: Vec<InviteInfo>,
+    /// Whether invites are switched off, as the server's settings may have
+    /// them.
+    pub invites_off: bool,
+    /// Whether it says nothing about invites, as a server from before them.
+    pub invites_silent: bool,
+}
+
+/// One of the demo server's invites.
+fn invite(code: &str, channel_id: u32, creator: &str, max_uses: u32, uses: u32) -> InviteInfo {
+    InviteInfo {
+        code: code.to_owned(),
+        channel_id,
+        created_ms: 1_780_000_000_000,
+        expires_ms: 0,
+        max_uses,
+        uses,
+        creator: creator.to_owned(),
+        mine: creator == "Alex",
+    }
 }
 
 /// One setting of the demo server's.
@@ -99,6 +120,16 @@ impl ServerAdmin {
             settings_said: false,
             silent: false,
             secrets: Vec::new(),
+            invites: vec![
+                invite("k7Qm2xRb", 0, "Alex", 0, 3),
+                InviteInfo {
+                    expires_ms: 1_790_000_000_000,
+                    ..invite("Fa93LpZe", 1, "Wren", 10, 4)
+                },
+                invite("u2Vn8sKd", 2, "Rin", 1, 0),
+            ],
+            invites_off: false,
+            invites_silent: false,
         }
     }
 

@@ -772,6 +772,7 @@ impl Shared {
                 crate::engine::OnboardingNews::Response(response),
             )),
             api::EngineEvent::PluginsChanged => self.tell(EngineEvent::PluginsChanged),
+            api::EngineEvent::Invites(answer) => self.forward_invites(answer),
             api::EngineEvent::ServerSettings => {
                 self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Settings));
             }
@@ -1512,6 +1513,24 @@ impl Engine for RealEngine {
         self.admin_spawn(
             async move { engine.save_server_settings(changed).await },
             crate::engine::AdminNews::SettingsRefused,
+        );
+    }
+
+    fn list_invites(&self, request: SharedString, everyone: bool) {
+        let engine = self.shared.engine.clone();
+        let id = request.to_string();
+        self.admin_spawn(
+            async move { engine.list_invites(id, everyone).await },
+            server_admin::unsent(request),
+        );
+    }
+
+    fn revoke_invite(&self, request: SharedString, code: SharedString) {
+        let engine = self.shared.engine.clone();
+        let id = request.to_string();
+        self.admin_spawn(
+            async move { engine.revoke_invite(id, code.to_string()).await },
+            server_admin::unsent(request),
         );
     }
 

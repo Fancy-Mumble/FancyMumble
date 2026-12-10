@@ -1641,6 +1641,51 @@ impl Engine for DemoEngine {
         self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Settings));
     }
 
+    fn list_invites(&self, request: gpui::SharedString, everyone: bool) {
+        let news = {
+            let admin = self.server_admin();
+            if admin.invites_silent {
+                return;
+            }
+            if admin.invites_off {
+                crate::engine::InvitesNews::Refused {
+                    request,
+                    reason: crate::engine::InviteRefusal::Unavailable,
+                    detail: "invites are switched off".into(),
+                }
+            } else {
+                crate::engine::InvitesNews::Listed {
+                    request,
+                    invites: admin
+                        .invites
+                        .iter()
+                        .filter(|invite| everyone || invite.mine)
+                        .cloned()
+                        .collect(),
+                }
+            }
+        };
+        self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Invites(news)));
+    }
+
+    fn revoke_invite(&self, request: gpui::SharedString, code: gpui::SharedString) {
+        let news = {
+            let mut admin = self.server_admin();
+            let before = admin.invites.len();
+            admin.invites.retain(|invite| invite.code != code.as_ref());
+            if admin.invites.len() == before {
+                crate::engine::InvitesNews::Refused {
+                    request,
+                    reason: crate::engine::InviteRefusal::NotFound,
+                    detail: "There is no such invite.".into(),
+                }
+            } else {
+                crate::engine::InvitesNews::Revoked { request, code }
+            }
+        };
+        self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Invites(news)));
+    }
+
     fn server_plugins(&self) -> Vec<crate::engine::ServerPlugin> {
         if !self.onboarding_offered() {
             return Vec::new();
