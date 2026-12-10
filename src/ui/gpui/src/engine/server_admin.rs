@@ -1,6 +1,9 @@
 //! Looking after the server itself, as this view asks for it: its plugins,
 //! and the facts its administration pages are offered by.
 
+pub(crate) use mumble_tauri_lib::engine_api::file_admin::{
+    FileStore, StorageStats, StoredCalendar, StoredDocument, StoredFile, StoredFiles,
+};
 pub(crate) use mumble_tauri_lib::engine_api::server_admin::{
     AdminPlugin, AdminPlugins, PluginAck, ServerFacts,
 };
@@ -48,6 +51,53 @@ pub(crate) enum PluginTask {
     Uninstall { name: String },
 }
 
+/// Something asked of the server's file store. Each is answered later,
+/// with [`AdminNews::Files`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum FileTask {
+    /// List the files, the live documents and the calendars.
+    List,
+    /// See whether the file server answers, and how fast.
+    Health,
+    /// Remove these files and these documents, one after another, carrying
+    /// on past a failure.
+    Forget {
+        files: Vec<String>,
+        documents: Vec<String>,
+    },
+    /// Fetch up to `most` bytes of a file, for its picture or its preview.
+    Bytes { id: String, most: u64 },
+}
+
+/// What the file store answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum FileNews {
+    /// The listing. The documents and calendars are optional stores: a
+    /// failure there leaves them empty rather than failing the files.
+    Listed {
+        files: Result<StoredFiles, String>,
+        documents: Vec<StoredDocument>,
+        calendars: Vec<StoredCalendar>,
+    },
+    /// Whether it answered, after how many milliseconds, and why not.
+    Health {
+        ok: bool,
+        millis: u64,
+        error: Option<String>,
+    },
+    /// What was removed, and why the rest was not.
+    Forgotten {
+        files: Vec<String>,
+        documents: Vec<String>,
+        failures: Vec<String>,
+    },
+    /// The bytes of a file, or why there are none.
+    Bytes {
+        id: String,
+        bytes: Result<std::sync::Arc<Vec<u8>>, String>,
+    },
+}
+
 /// What the server said of its administration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum AdminNews {
@@ -55,6 +105,8 @@ pub(crate) enum AdminNews {
     Plugins(AdminPlugins),
     /// How a request about a plugin went.
     PluginAck(PluginAck),
+    /// What its file store answered.
+    Files(FileNews),
 }
 
 #[cfg(test)]

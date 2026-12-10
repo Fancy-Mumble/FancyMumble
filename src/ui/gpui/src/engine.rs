@@ -1780,6 +1780,16 @@ pub(crate) trait Engine: Send + Sync + 'static {
     /// [`EngineEvent::ServerAdmin`]; an engine with no server says nothing.
     fn plugin_admin(&self, _task: PluginTask) {}
 
+    /// Which file store the server runs, if any: what its file server page
+    /// is offered by.
+    fn file_store(&self) -> Option<FileStore> {
+        None
+    }
+
+    /// Ask `task` of the server's file store; answered as
+    /// [`EngineEvent::ServerAdmin`].
+    fn file_admin(&self, _task: FileTask) {}
+
     /// Screen sharing: what can be shared, sharing it, watching others',
     /// and drawing on them.
     fn media(&self) -> std::sync::Arc<dyn crate::share::Media>;

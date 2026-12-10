@@ -15,6 +15,8 @@ mod acl_rules;
 mod acl_view;
 mod bans;
 mod bans_view;
+mod files;
+mod files_view;
 mod market;
 mod market_detail_view;
 mod market_view;
@@ -41,6 +43,8 @@ use crate::theme::Theme;
 use crate::words::t;
 
 #[cfg(test)]
+pub(super) use files::{Got as FilesGot, HEALTH_EVERY as FILES_HEALTH_EVERY};
+#[cfg(test)]
 pub(super) use market::{
     SEARCH_SETTLES as MARKET_SEARCH_SETTLES, incompatible_words as market_incompatible_words,
 };
@@ -60,16 +64,18 @@ pub(super) enum AdminPage {
     Acl,
     ServerPlugins,
     Marketplace,
+    FileServer,
 }
 
 impl AdminPage {
-    pub(super) const ALL: [Self; 6] = [
+    pub(super) const ALL: [Self; 7] = [
         Self::Users,
         Self::Roles,
         Self::Bans,
         Self::Acl,
         Self::ServerPlugins,
         Self::Marketplace,
+        Self::FileServer,
     ];
 
     /// What the web UI calls it (`AdminPageId`); its entry in the column
@@ -82,6 +88,7 @@ impl AdminPage {
             Self::Acl => "acl",
             Self::ServerPlugins => "serverPlugins",
             Self::Marketplace => "marketplace",
+            Self::FileServer => "fileServer",
         }
     }
 
@@ -99,6 +106,7 @@ impl AdminPage {
             Self::Acl => t!("Channels / ACL"),
             Self::ServerPlugins => t!("Server Plugins"),
             Self::Marketplace => t!("Marketplace"),
+            Self::FileServer => t!("File server"),
         }
     }
 
@@ -124,6 +132,8 @@ impl AdminPage {
             // Server-admin rights are Write at the root, the gate the
             // server puts before every one of these.
             Self::ServerPlugins | Self::Marketplace => root.has(Right::WRITE),
+            // And a file store to look after.
+            Self::FileServer => shell.engine.file_store().is_some() && root.has(Right::WRITE),
         }
     }
 }
@@ -137,6 +147,7 @@ pub(super) struct Open {
     acl: Option<acl_page::AclPage>,
     plugins: Option<plugins::Plugins>,
     market: Option<market::Market>,
+    files: Option<files::FileServer>,
 }
 
 impl Shell {
@@ -157,6 +168,7 @@ impl Shell {
             acl: None,
             plugins: None,
             market: None,
+            files: None,
         });
         match page {
             AdminPage::Users => self.open_users(cx),
@@ -165,6 +177,7 @@ impl Shell {
             AdminPage::Acl => self.open_acl_page(None, cx),
             AdminPage::ServerPlugins => self.open_server_plugins(cx),
             AdminPage::Marketplace => self.open_market(cx),
+            AdminPage::FileServer => self.open_files(cx),
         }
         cx.notify();
     }
@@ -196,7 +209,8 @@ impl Shell {
             || open.roles.as_mut().is_some_and(roles_page::RolesPage::dismiss)
             || open.acl.as_mut().is_some_and(acl_page::AclPage::dismiss)
             || open.plugins.as_mut().is_some_and(plugins::Plugins::dismiss)
-            || open.market.as_mut().is_some_and(market::Market::dismiss);
+            || open.market.as_mut().is_some_and(market::Market::dismiss)
+            || open.files.as_mut().is_some_and(files::FileServer::dismiss);
         if dismissed {
             cx.notify();
         }
@@ -243,6 +257,7 @@ impl Shell {
                     self.refresh_plugins(cx);
                 }
             }
+            AdminNews::Files(news) => self.files_news(news, cx),
         }
         cx.notify();
     }
@@ -290,6 +305,7 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> O
             theme,
             cx,
         ),
+        AdminPage::FileServer => files_view::render(open.files.as_ref()?, shell, theme, cx),
     };
     Some(
         div()
@@ -314,6 +330,9 @@ pub(super) fn overlay(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> 
     let open = shell.panels.admin_page.as_ref()?;
     if let Some(plugins) = open.plugins.as_ref() {
         return plugins_view::dialog(plugins, cx);
+    }
+    if let Some(files) = open.files.as_ref() {
+        return files_view::dialog(files, theme, cx);
     }
     users_view::dialogs(shell, open.users.as_ref()?, theme, cx)
 }

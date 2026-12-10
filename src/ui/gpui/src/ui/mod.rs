@@ -90,6 +90,8 @@ mod tests_admin_pages;
 #[cfg(test)]
 mod tests_admin_market;
 #[cfg(test)]
+mod tests_admin_files;
+#[cfg(test)]
 mod tests_admin_server;
 #[cfg(test)]
 mod tests_settings;

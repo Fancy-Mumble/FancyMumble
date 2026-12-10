@@ -11,6 +11,7 @@ mod file_wire;
 mod link_cards;
 mod profiles;
 mod register;
+mod file_store;
 mod server_admin;
 mod shares;
 mod voice;
@@ -1632,6 +1633,19 @@ impl Engine for DemoEngine {
     fn plugin_admin(&self, task: crate::engine::PluginTask) {
         if let Some(news) = self.admin_desk(|desk| desk.answer(task)) {
             self.tell(EngineEvent::ServerAdmin(news));
+        }
+    }
+
+    fn file_store(&self) -> Option<crate::engine::FileStore> {
+        if !self.onboarding_offered() {
+            return None;
+        }
+        self.admin_desk(|desk| desk.store.kind)
+    }
+
+    fn file_admin(&self, task: crate::engine::FileTask) {
+        if let Some(news) = self.admin_desk(|desk| desk.store.answer(task)) {
+            self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Files(news)));
         }
     }
 

@@ -1,15 +1,17 @@
-//! The real engine's side of looking after the server: its plugins.
+//! The real engine's side of looking after the server: its plugins and its
+//! file store.
 //!
 //! A request that cannot even be sent (no connection, the operator API
 //! refusing a ticket) is answered as the server answers a refused one, so
 //! the page that asked says why where it asked, and does not wait.
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use mumble_tauri_lib::engine_api::server_admin::PluginAck;
 
 use super::Shared;
-use crate::engine::{AdminNews, EngineEvent, PluginTask};
+use crate::engine::{AdminNews, EngineEvent, FileNews, FileTask, PluginTask};
 
 impl Shared {
     /// Do `task` on the runtime.
@@ -30,6 +32,79 @@ impl Shared {
                 })));
             }
         }));
+    }
+
+    /// Do `task` of the file store on the runtime, and tell what it said.
+    pub(super) fn file_admin(self: &Arc<Self>, runtime: &tokio::runtime::Handle, task: FileTask) {
+        let shared = Arc::clone(self);
+        drop(runtime.spawn(async move {
+            let news = shared.file_task(task).await;
+            shared.tell(EngineEvent::ServerAdmin(AdminNews::Files(news)));
+        }));
+    }
+
+    /// Ask `task` of the file store.
+    async fn file_task(&self, task: FileTask) -> FileNews {
+        let engine = &self.engine;
+        match task {
+            // The three at once, as the web client's `Promise.allSettled`.
+            FileTask::List => {
+                let asked = engine.clone();
+                let documents = tokio::spawn(async move { asked.stored_documents().await });
+                let asked = engine.clone();
+                let calendars = tokio::spawn(async move { asked.stored_calendars().await });
+                let files = engine.stored_files().await;
+                FileNews::Listed {
+                    files,
+                    documents: documents
+                        .await
+                        .ok()
+                        .and_then(Result::ok)
+                        .unwrap_or_default(),
+                    calendars: calendars
+                        .await
+                        .ok()
+                        .and_then(Result::ok)
+                        .unwrap_or_default(),
+                }
+            }
+            FileTask::Health => {
+                let began = Instant::now();
+                let answered = engine.file_server_health().await;
+                let millis = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
+                FileNews::Health {
+                    ok: answered.is_ok(),
+                    millis,
+                    error: answered.err(),
+                }
+            }
+            FileTask::Forget { files, documents } => {
+                let mut failures = Vec::new();
+                let mut gone = Vec::new();
+                for id in files {
+                    match engine.forget_stored_file(&id).await {
+                        Ok(()) => gone.push(id),
+                        Err(why) => failures.push(why),
+                    }
+                }
+                let mut gone_documents = Vec::new();
+                for name in documents {
+                    match engine.forget_stored_document(&name).await {
+                        Ok(()) => gone_documents.push(name),
+                        Err(why) => failures.push(why),
+                    }
+                }
+                FileNews::Forgotten {
+                    files: gone,
+                    documents: gone_documents,
+                    failures,
+                }
+            }
+            FileTask::Bytes { id, most } => {
+                let bytes = engine.stored_file_bytes(&id, most).await.map(Arc::new);
+                FileNews::Bytes { id, bytes }
+            }
+        }
     }
 
     /// Send `task` to the server.

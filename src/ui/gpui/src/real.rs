@@ -1788,6 +1788,14 @@ impl Engine for RealEngine {
         self.shared.plugin_admin(self.runtime.handle(), task);
     }
 
+    fn file_store(&self) -> Option<crate::engine::FileStore> {
+        self.shared.engine.file_store()
+    }
+
+    fn file_admin(&self, task: crate::engine::FileTask) {
+        self.shared.file_admin(self.runtime.handle(), task);
+    }
+
     fn set_reconnecting(&self, reconnecting: bool) {
         self.shared
             .stay_disconnected
