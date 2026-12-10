@@ -28,5 +28,16 @@
   "Preparing": "Wird vorbereitet",
   "{{value}} shops": "{{value}} Shops",
   "{{value}} shipping": "Versand: {{value}}",
-  "★ {{value}}": "★ {{value}}"
+  "★ {{value}}": "★ {{value}}",
+  "Invites": "Einladungen",
+  "Every open invite link on this server. Who may create them, how long they last and whether they skip the password are set under Server settings → Invites.": "Alle offenen Einladungslinks auf diesem Server. Wer sie erstellen darf, wie lange sie gelten und ob sie das Passwort überspringen, steht unter Servereinstellungen → Invites.",
+  "Invites are switched off. Turn them on under Server settings → Invites.": "Einladungen sind abgeschaltet. Schalte sie unter Servereinstellungen → Invites ein.",
+  "No open invites.": "Keine offenen Einladungen.",
+  "Created by": "Erstellt von",
+  "Uses": "Nutzungen",
+  "Revoke": "Widerrufen",
+  "Default landing": "Standard-Kanal",
+  "{{uses}} of {{max}} used": "{{uses}} von {{max}} genutzt",
+  "Used by {{uses}}": "Von {{uses}} genutzt",
+  "This server does not support invite links.": "Dieser Server unterstützt keine Einladungslinks."
 }

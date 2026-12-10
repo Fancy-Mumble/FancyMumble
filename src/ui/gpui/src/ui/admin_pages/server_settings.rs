@@ -15,7 +15,7 @@ use gpui::{AppContext as _, Context, Entity, SharedString, Subscription};
 
 use super::super::Shell;
 use super::super::text_input::{InputEvent, TextInput};
-use crate::engine::{AdminNews, ServerSetting, ServerSettingsSnapshot};
+use crate::engine::{ServerSetting, ServerSettingsSnapshot};
 use crate::page::Page;
 use crate::words::t;
 
@@ -249,11 +249,16 @@ impl Shell {
         .detach();
     }
 
-    /// What the server said to the page.
-    pub(super) fn server_settings_news(&mut self, news: &AdminNews, cx: &mut Context<Self>) {
-        match news {
-            AdminNews::Settings => self.take_server_settings(cx),
-            AdminNews::SettingsRefused(reason) => {
+    /// The server said its settings, or `refused` says why asking or
+    /// saving did not go out.
+    pub(super) fn server_settings_news(
+        &mut self,
+        refused: Option<&SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        match refused {
+            None => self.take_server_settings(cx),
+            Some(reason) => {
                 if let Some(page) = self.settings_page_mut() {
                     page.error = Some(reason.clone());
                     page.busy = false;
