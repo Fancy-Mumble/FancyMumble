@@ -5,9 +5,11 @@
 use std::sync::Arc;
 
 use mumble_tauri_lib::engine_api::invites::InvitesAnswer;
+use mumble_tauri_lib::engine_api::{LiveryChange, LiveryColours, LiveryTagInfo};
 
 use super::{RealEngine, Shared};
-use crate::engine::{AdminNews, EngineEvent, InviteRefusal, InvitesNews};
+use crate::engine::{AdminNews, EngineEvent, InviteRefusal, InvitesNews, LiveryEdit};
+use crate::livery::Palette;
 
 impl RealEngine {
     /// Run `command` on the engine's runtime; when it fails, tell the page
@@ -37,6 +39,33 @@ pub(super) fn unsent(
             reason: InviteRefusal::Other,
             detail,
         })
+    }
+}
+
+/// `edit` as the engine takes it.
+pub(super) fn livery_change(edit: LiveryEdit) -> LiveryChange {
+    let colours = |palette: Palette| LiveryColours {
+        accent: palette.accent.map(|colour| colour.to_string()),
+        surface: palette.surface.map(|colour| colour.to_string()),
+        aura_from: palette.aura_from.map(|colour| colour.to_string()),
+        aura_to: palette.aura_to.map(|colour| colour.to_string()),
+    };
+    LiveryChange {
+        display_name: edit.name,
+        tagline: edit.tagline,
+        motd: edit.motd,
+        banner_focus_y: edit.focus_y.map(u32::from),
+        tags: edit.tags.map(|tags| {
+            tags.into_iter()
+                .map(|tag| LiveryTagInfo {
+                    label: tag.label.to_string(),
+                    tone: tag.tone.name().to_owned(),
+                    href: tag.href.map(|href| href.to_string()),
+                })
+                .collect()
+        }),
+        dark: edit.dark.map(colours),
+        light: edit.light.map(colours),
     }
 }
 

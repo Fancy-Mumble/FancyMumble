@@ -1668,6 +1668,23 @@ impl Engine for DemoEngine {
         self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Invites(news)));
     }
 
+    fn update_livery(&self, edit: crate::engine::LiveryEdit) {
+        if let Some(reason) = self.server_admin().livery_refused.clone() {
+            self.tell(EngineEvent::ServerAdmin(
+                crate::engine::AdminNews::LiveryRefused(reason.into()),
+            ));
+            return;
+        }
+        self.with_state(|state| {
+            let (key, livery) = state.liveries.live.take().unwrap_or_else(|| {
+                ("magical.rocks:64738".to_owned(), std::sync::Arc::default())
+            });
+            let livery = livery::written(&livery, edit);
+            state.liveries.live = Some((key, std::sync::Arc::new(livery)));
+        });
+        self.tell(EngineEvent::LiveryChanged);
+    }
+
     fn revoke_invite(&self, request: gpui::SharedString, code: gpui::SharedString) {
         let news = {
             let mut admin = self.server_admin();

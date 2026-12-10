@@ -123,6 +123,100 @@ impl From<&LiverySnapshot> for LiveryInfo {
     }
 }
 
+/// A change to the livery of the server the engine has open: each part
+/// that is `Some` is written, an empty one cleared; the rest stays.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LiveryChange {
+    /// The name the server goes by.
+    pub display_name: Option<String>,
+    /// A line under the name.
+    pub tagline: Option<String>,
+    /// The greeting, as plain text.
+    pub motd: Option<String>,
+    /// Where a banner that has to be cut is cut around, in percent down.
+    pub banner_focus_y: Option<u32>,
+    /// The chips beside the name, all of them.
+    pub tags: Option<Vec<LiveryTagInfo>>,
+    /// The colours for a dark theme, all of them; an empty set clears them.
+    pub dark: Option<LiveryColours>,
+    /// The colours for a light theme, as [`Self::dark`].
+    pub light: Option<LiveryColours>,
+}
+
+impl LiveryChange {
+    /// The fields named, and the document holding their values, as the
+    /// server takes them.
+    fn into_wire(self) -> (Vec<String>, mumble_protocol::proto::fancy::domain::LiveryDoc) {
+        use mumble_protocol::proto::fancy::domain::{LiveryDoc, livery_doc};
+        let mut fields = Vec::new();
+        let mut doc = LiveryDoc::default();
+        let mut name = |field: &str| fields.push(field.to_owned());
+        if let Some(value) = self.display_name {
+            name("display_name");
+            doc.display_name = value;
+        }
+        if let Some(value) = self.tagline {
+            name("tagline");
+            doc.tagline = value;
+        }
+        if let Some(value) = self.motd {
+            name("motd");
+            doc.motd = value;
+        }
+        if let Some(value) = self.banner_focus_y {
+            name("banner_focus_y");
+            doc.banner_focus_y = value;
+        }
+        if let Some(tags) = self.tags {
+            name("tags");
+            doc.tags = tags
+                .into_iter()
+                .map(|tag| livery_doc::Tag {
+                    label: tag.label,
+                    tone: livery_doc::tag::Tone::from_str_name(&tag.tone)
+                        .unwrap_or(livery_doc::tag::Tone::Neutral) as i32,
+                    href: tag.href.unwrap_or_default(),
+                })
+                .collect();
+        }
+        let palette = |colours: LiveryColours| livery_doc::Palette {
+            accent: colours.accent.unwrap_or_default(),
+            surface: colours.surface.unwrap_or_default(),
+            aura_from: colours.aura_from.unwrap_or_default(),
+            aura_to: colours.aura_to.unwrap_or_default(),
+        };
+        if let Some(colours) = self.dark {
+            name("dark");
+            doc.dark = Some(palette(colours));
+        }
+        if let Some(colours) = self.light {
+            name("light");
+            doc.light = Some(palette(colours));
+        }
+        (fields, doc)
+    }
+
+    /// Whether it changes nothing.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self == &Self::default()
+    }
+}
+
+impl super::EngineHandle {
+    /// Write `change` to the livery of the server the engine has open, over
+    /// its connection. The server checks the session's right to, and pushes
+    /// the new livery to everyone on it ([`super::EngineEvent::Livery`]).
+    ///
+    /// # Errors
+    ///
+    /// When not connected, or the change could not be sent.
+    pub async fn update_livery(&self, change: LiveryChange) -> Result<(), String> {
+        let (fields, values) = change.into_wire();
+        self.state.update_livery(fields, values).await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,5 +236,22 @@ mod tests {
         assert_eq!(banner.bytes, [1, 2, 3]);
         assert!(info.icon.is_none(), "only a file is ever handed on");
         assert_eq!(info.digest, "ab");
+    }
+
+    #[test]
+    fn a_change_names_only_what_it_writes() {
+        let change = LiveryChange {
+            tagline: Some(String::new()),
+            tags: Some(vec![LiveryTagInfo {
+                label: "EU".to_owned(),
+                tone: "OK".to_owned(),
+                href: None,
+            }]),
+            ..Default::default()
+        };
+        let (fields, doc) = change.into_wire();
+        assert_eq!(fields, ["tagline", "tags"]);
+        assert_eq!(doc.tags[0].label, "EU");
+        assert!(doc.dark.is_none());
     }
 }

@@ -1,6 +1,6 @@
 //! What the demo server keeps for the pages of its administration that are
 //! not lists of people: its settings, said only when asked, as Starling
-//! says them; and its open invites.
+//! says them; its open invites; and whether a change to its livery goes.
 
 use crate::engine::{InviteInfo, ServerSetting, ServerSettingsSnapshot};
 
@@ -22,6 +22,9 @@ pub(crate) struct ServerAdmin {
     pub invites_off: bool,
     /// Whether it says nothing about invites, as a server from before them.
     pub invites_silent: bool,
+    /// Why a change to the livery does not go out, where a test says one
+    /// does not.
+    pub livery_refused: Option<String>,
 }
 
 /// One of the demo server's invites.
@@ -130,6 +133,7 @@ impl ServerAdmin {
             ],
             invites_off: false,
             invites_silent: false,
+            livery_refused: None,
         }
     }
 

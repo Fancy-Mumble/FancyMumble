@@ -29,7 +29,7 @@ pub mod server_settings;
 pub mod voice;
 pub mod whisper;
 pub mod audio;
-pub use livery::{LiveryArt, LiveryColours, LiveryInfo, LiveryTagInfo};
+pub use livery::{LiveryArt, LiveryChange, LiveryColours, LiveryInfo, LiveryTagInfo};
 #[cfg(feature = "logs")]
 pub mod logs;
 

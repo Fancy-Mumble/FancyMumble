@@ -1516,6 +1516,15 @@ impl Engine for RealEngine {
         );
     }
 
+    fn update_livery(&self, edit: crate::engine::LiveryEdit) {
+        let engine = self.shared.engine.clone();
+        let change = server_admin::livery_change(edit);
+        self.admin_spawn(
+            async move { engine.update_livery(change).await },
+            crate::engine::AdminNews::LiveryRefused,
+        );
+    }
+
     fn list_invites(&self, request: SharedString, everyone: bool) {
         let engine = self.shared.engine.clone();
         let id = request.to_string();

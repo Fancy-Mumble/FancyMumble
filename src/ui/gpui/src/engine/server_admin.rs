@@ -1,6 +1,6 @@
 //! What the server's operator changes from the pages of the administration
 //! that are not lists of people: its settings and its invites, as this
-//! view hears of them.
+//! view hears of them, and the changes to its livery.
 
 use gpui::SharedString;
 
@@ -19,6 +19,26 @@ pub(crate) enum AdminNews {
     SettingsRefused(SharedString),
     /// The server answered a request about invites.
     Invites(InvitesNews),
+    /// A change to the livery did not go out: why. One that did is heard
+    /// of as [`super::EngineEvent::LiveryChanged`].
+    LiveryRefused(SharedString),
+}
+
+/// A change to the livery of the server the engine has open: each part
+/// that is `Some` is written, an empty one cleared; the rest stays.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct LiveryEdit {
+    pub name: Option<String>,
+    pub tagline: Option<String>,
+    pub motd: Option<String>,
+    /// Where the banner is cut around, in percent down.
+    pub focus_y: Option<u8>,
+    /// All the chips, as written: a link here is not held to `https://`,
+    /// the server judges it.
+    pub tags: Option<Vec<crate::livery::Tag>>,
+    /// All of a mode's colours; an empty palette clears them.
+    pub dark: Option<crate::livery::Palette>,
+    pub light: Option<crate::livery::Palette>,
 }
 
 /// What the server answered a request about invites, named as it was asked.

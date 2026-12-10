@@ -80,6 +80,38 @@ impl Liveries {
     }
 }
 
+/// `livery` with `edit` written to it, as the server would keep it: a
+/// version on, and a digest of its own.
+pub(crate) fn written(livery: &Livery, edit: crate::engine::LiveryEdit) -> Livery {
+    let said = |text: String| crate::livery::said(Some(&text));
+    let mut next = livery.clone();
+    if let Some(name) = edit.name {
+        next.name = said(name);
+    }
+    if let Some(tagline) = edit.tagline {
+        next.tagline = said(tagline);
+    }
+    if let Some(motd) = edit.motd {
+        next.motd = said(motd);
+    }
+    if let Some(y) = edit.focus_y {
+        next.focus.1 = y.min(100);
+    }
+    if let Some(tags) = edit.tags {
+        next.tags = tags;
+    }
+    let kept = |palette: Palette| (palette != Palette::default()).then_some(palette);
+    if let Some(dark) = edit.dark {
+        next.dark = kept(dark);
+    }
+    if let Some(light) = edit.light {
+        next.light = kept(light);
+    }
+    next.version += 1;
+    next.digest = format!("{:016x}", next.version.wrapping_mul(0x9e37_79b9_7f4a_7c15)).into();
+    next
+}
+
 /// The made-up livery, made once, when first asked for.
 pub(crate) fn made_up() -> Arc<Livery> {
     static MADE: OnceLock<Arc<Livery>> = OnceLock::new();

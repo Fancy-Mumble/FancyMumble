@@ -1788,6 +1788,14 @@ pub(crate) trait Engine: Send + Sync + 'static {
         let _ = (request, everyone);
     }
 
+    /// Write `edit` to the livery of the server the engine has open. The
+    /// server pushes the new livery to everyone on it
+    /// ([`EngineEvent::LiveryChanged`]); [`AdminNews::LiveryRefused`] when
+    /// the change did not go out.
+    fn update_livery(&self, edit: LiveryEdit) {
+        let _ = edit;
+    }
+
     /// Revoke the invite `code`, as the request `request`. Answered with
     /// [`InvitesNews::Revoked`] or [`InvitesNews::Refused`].
     fn revoke_invite(&self, request: SharedString, code: SharedString) {
