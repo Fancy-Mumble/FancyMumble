@@ -229,6 +229,64 @@ pub(crate) fn role_icon(file: &[u8]) -> Result<Vec<u8>, String> {
     Ok(png)
 }
 
+/// The picture in `file` as a cropper works on it: upright, no larger than
+/// [`CROPPED_FROM`] on its longer side, as a JPEG; and its size.
+pub(crate) fn upright(file: &[u8]) -> Result<(Vec<u8>, (u32, u32)), String> {
+    let picture = with_opened(file, |picture| {
+        let picture = if picture.width().max(picture.height()) > CROPPED_FROM {
+            picture.resize(
+                CROPPED_FROM,
+                CROPPED_FROM,
+                image::imageops::FilterType::Triangle,
+            )
+        } else {
+            picture
+        };
+        picture.into_rgb8()
+    })?;
+    let size = picture.dimensions();
+    Ok((jpeg(&picture, 92)?, size))
+}
+
+/// The longest side of what a cropper is given: more than any crop is
+/// made at, and small enough to move about.
+const CROPPED_FROM: u32 = 2048;
+
+/// What `crop` (left, top, width, height, in the picture's own pixels) of
+/// the picture in `file` is, at `target`, as a JPEG of at most `most`
+/// bytes where any quality the web UI tries makes one that small: what its
+/// `ImageEditor` makes, from 0.85 down to 0.3.
+pub(crate) fn cropped(
+    file: &[u8],
+    crop: [f32; 4],
+    target: (u32, u32),
+    most: usize,
+) -> Result<Vec<u8>, String> {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped into the picture first"
+    )]
+    let made = with_opened(file, |picture| {
+        let (width, height) = (picture.width(), picture.height());
+        let left = (crop[0].max(0.0) as u32).min(width.saturating_sub(1));
+        let top = (crop[1].max(0.0) as u32).min(height.saturating_sub(1));
+        let across = (crop[2].round().max(1.0) as u32).min(width - left);
+        let down = (crop[3].round().max(1.0) as u32).min(height - top);
+        picture
+            .crop_imm(left, top, across, down)
+            .resize_exact(target.0, target.1, image::imageops::FilterType::Triangle)
+            .into_rgb8()
+    })?;
+    for quality in [85, 75, 65, 55, 45, 35] {
+        let encoded = jpeg(&made, quality)?;
+        if encoded.len() <= most {
+            return Ok(encoded);
+        }
+    }
+    jpeg(&made, 30)
+}
+
 /// A banner made from an image file's bytes: the middle of it at a
 /// banner's shape, small enough to travel in the comment that carries a
 /// profile.

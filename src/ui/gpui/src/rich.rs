@@ -639,7 +639,7 @@ const NAMED: &[(&str, [u8; 3])] = &[
 
 /// A colour as markup writes one: by name, as `#rgb`/`#rrggbb`, or as
 /// `rgb()`. Anything else is no colour, and the text keeps its own.
-fn color(value: &str) -> Option<[u8; 3]> {
+pub(crate) fn color(value: &str) -> Option<[u8; 3]> {
     let value = value.trim();
     if let Some((_, named)) = NAMED
         .iter()
@@ -658,7 +658,7 @@ fn color(value: &str) -> Option<[u8; 3]> {
 }
 
 /// What follows the element `name`, whose contents are skipped.
-fn skip_element<'a>(after: &'a str, name: &str) -> &'a str {
+pub(crate) fn skip_element<'a>(after: &'a str, name: &str) -> &'a str {
     let closing = format!("</{name}");
     let lower = after.to_ascii_lowercase();
     let Some(at) = lower.find(&closing) else {
@@ -668,7 +668,7 @@ fn skip_element<'a>(after: &'a str, name: &str) -> &'a str {
 }
 
 /// The value of `name` among a tag's attributes, with entities decoded.
-fn attribute(attributes: &str, name: &str) -> Option<String> {
+pub(crate) fn attribute(attributes: &str, name: &str) -> Option<String> {
     let lower = attributes.to_ascii_lowercase();
     let mut from = 0;
     while let Some(found) = lower[from..].find(name) {
@@ -710,7 +710,7 @@ fn decode_entities(text: &str) -> String {
 /// The character the entity at the start of `text` stands for, and what
 /// follows it. Something that is not an entity is the ampersand it starts
 /// with.
-fn entity(text: &str) -> (char, &str) {
+pub(crate) fn entity(text: &str) -> (char, &str) {
     let Some((name, after)) = text[1..]
         .split_once(';')
         .filter(|(name, _)| name.len() <= 10)
