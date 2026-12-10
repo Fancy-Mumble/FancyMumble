@@ -15,6 +15,7 @@ pub mod carry;
 pub mod clock;
 pub mod identity;
 pub mod jumps;
+pub mod keys;
 pub mod privacy;
 pub mod reset;
 pub mod gifs;
@@ -204,6 +205,12 @@ pub enum EngineEvent {
     /// Who is asking for the key of an encrypted channel changed: read
     /// [`EngineHandle::key_requests`] again.
     KeyRequests {
+        /// The channel.
+        channel: u32,
+    },
+    /// Who holds the key of a channel whose history is sealed changed:
+    /// read [`EngineHandle::key_holders`] again.
+    KeyHolders {
         /// The channel.
         channel: u32,
     },
@@ -1469,6 +1476,9 @@ impl EngineEvent {
             CoreEvent::PchatKeyShareRequestsChanged(payload) => Self::KeyRequests {
                 channel: payload.channel_id,
             },
+            CoreEvent::PchatKeyHoldersChanged(payload) => Self::KeyHolders {
+                channel: payload.channel_id,
+            },
             CoreEvent::Poll(payload) => Self::Poll(PollInfo {
                 channel: payload.channel_id,
                 id: payload.poll_id,
@@ -1590,6 +1600,10 @@ impl EngineEvent {
     }
 }
 
+/// The bit of a channel's attributes that marks it as one that only
+/// gathers the rooms under it.
+const STRUCTURAL_ATTRIBUTE: u32 = 6;
+
 /// One channel of the server's tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelInfo {
@@ -1628,6 +1642,11 @@ pub struct ChannelInfo {
     /// Whether it is a private room: detached from the tree, its members
     /// let in by name.
     pub private: bool,
+    /// Whether it only gathers the rooms under it (the structural
+    /// attribute): it is never entered and holds nobody.
+    pub category: bool,
+    /// Whether the server keeps it out of the tree of those not let in.
+    pub hidden: bool,
 }
 
 impl From<ChannelEntry> for ChannelInfo {
@@ -1635,6 +1654,8 @@ impl From<ChannelEntry> for ChannelInfo {
         Self {
             friend_chat: channel.detached && channel.name.starts_with(DM_CHANNEL_PREFIX),
             private: channel.detached,
+            category: channel.attributes & (1 << STRUCTURAL_ATTRIBUTE) != 0,
+            hidden: channel.hidden,
             permissions: channel.permissions,
             signal: channel.pchat_protocol == Some(PchatProtocol::SignalV1),
             temporary: channel.temporary,
