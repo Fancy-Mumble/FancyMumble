@@ -200,6 +200,8 @@ struct Shared {
     /// The server's GIF service: what it offers, and the searches waiting
     /// for its answers.
     gifs: crate::gif::server::ServerGifs,
+    /// Whether the server on screen keeps emotes of its own.
+    custom_emotes: std::sync::atomic::AtomicBool,
 }
 
 impl Shared {
@@ -291,6 +293,8 @@ impl Shared {
     }
 
     fn forget_server(&self) {
+        self.custom_emotes
+            .store(false, std::sync::atomic::Ordering::Relaxed);
         self.voice.forget();
         self.sound.forget_stats();
         self.gifs.forget();
@@ -584,6 +588,7 @@ impl Shared {
                 self.ask_for_roles(runtime);
                 self.ask_for_voice_support(runtime);
                 self.gifs.ask_support();
+                self.ask_custom_emotes(runtime);
             }
             api::EngineEvent::Disconnected { reason } => {
                 self.forget_server();
@@ -1034,6 +1039,7 @@ impl RealEngine {
             servers: Mutex::new(store.servers()),
             pings: Mutex::default(),
             liveries: crate::livery::Ledger::default(),
+            custom_emotes: std::sync::atomic::AtomicBool::new(false),
             first_read: Mutex::default(),
             light: Mutex::default(),
             avatars: Mutex::default(),
@@ -1523,6 +1529,32 @@ impl Engine for RealEngine {
             async move { engine.update_livery(change).await },
             crate::engine::AdminNews::LiveryRefused,
         );
+    }
+
+    fn custom_emotes(&self) -> bool {
+        self.shared
+            .custom_emotes
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn list_server_emotes(&self) {
+        self.ask_server_emotes();
+    }
+
+    fn add_server_emote(&self, emote: crate::engine::NewEmote) {
+        let engine = self.shared.engine.clone();
+        let shortcode = emote.shortcode.clone().into();
+        self.change_server_emotes(true, shortcode, async move {
+            engine.add_server_emote(emote).await
+        });
+    }
+
+    fn remove_server_emote(&self, shortcode: SharedString) {
+        let engine = self.shared.engine.clone();
+        let code = shortcode.to_string();
+        self.change_server_emotes(false, shortcode, async move {
+            engine.remove_server_emote(code).await
+        });
     }
 
     fn list_invites(&self, request: SharedString, everyone: bool) {

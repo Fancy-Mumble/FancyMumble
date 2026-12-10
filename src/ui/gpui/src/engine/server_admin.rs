@@ -1,6 +1,6 @@
 //! What the server's operator changes from the pages of the administration
 //! that are not lists of people: its settings and its invites, as this
-//! view hears of them, and the changes to its livery.
+//! view hears of them, the changes to its livery, and its emotes.
 
 use gpui::SharedString;
 
@@ -22,6 +22,51 @@ pub(crate) enum AdminNews {
     /// A change to the livery did not go out: why. One that did is heard
     /// of as [`super::EngineEvent::LiveryChanged`].
     LiveryRefused(SharedString),
+    /// What came of a request about the server's emotes.
+    Emotes(EmotesNews),
+}
+
+pub(crate) use mumble_tauri_lib::engine_api::emotes::NewEmote;
+
+/// One of the server's emotes, its picture read.
+#[derive(Debug, Clone)]
+pub(crate) struct ServerEmote {
+    pub shortcode: SharedString,
+    pub alias_emoji: SharedString,
+    pub description: SharedString,
+    pub picture: Option<std::sync::Arc<gpui::Image>>,
+}
+
+/// The same emote: the same words, and the very same picture.
+impl PartialEq for ServerEmote {
+    fn eq(&self, other: &Self) -> bool {
+        let same_picture = match (&self.picture, &other.picture) {
+            (Some(one), Some(other)) => std::sync::Arc::ptr_eq(one, other),
+            (None, None) => true,
+            _ => false,
+        };
+        self.shortcode == other.shortcode
+            && self.alias_emoji == other.alias_emoji
+            && self.description == other.description
+            && same_picture
+    }
+}
+
+impl Eq for ServerEmote {}
+
+/// What came of a request about the server's emotes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum EmotesNews {
+    /// The set, as asked for with [`super::Engine::list_server_emotes`].
+    Listed(Vec<ServerEmote>),
+    /// The set could not be read: why.
+    Unlisted(SharedString),
+    /// The emote of this shortcode was added.
+    Added(SharedString),
+    /// The emote of this shortcode was removed.
+    Removed(SharedString),
+    /// Adding (`adding`) or removing one did not happen: why.
+    Failed { adding: bool, detail: SharedString },
 }
 
 /// A change to the livery of the server the engine has open: each part

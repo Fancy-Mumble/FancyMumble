@@ -13,6 +13,7 @@ pub mod about;
 pub mod account;
 pub mod carry;
 pub mod clock;
+pub mod emotes;
 pub mod identity;
 pub mod jumps;
 pub mod privacy;

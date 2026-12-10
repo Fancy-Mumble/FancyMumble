@@ -1796,6 +1796,28 @@ pub(crate) trait Engine: Send + Sync + 'static {
         let _ = edit;
     }
 
+    /// Whether the server on screen keeps emotes of its own, as far as the
+    /// engine has learnt; asked once a connection is made.
+    fn custom_emotes(&self) -> bool {
+        false
+    }
+
+    /// Ask for the server's emotes: answered with [`EmotesNews::Listed`] or
+    /// [`EmotesNews::Unlisted`].
+    fn list_server_emotes(&self) {}
+
+    /// Add `emote`: answered with [`EmotesNews::Added`], then the new set,
+    /// or [`EmotesNews::Failed`].
+    fn add_server_emote(&self, emote: NewEmote) {
+        let _ = emote;
+    }
+
+    /// Remove the emote `shortcode`: answered as
+    /// [`Engine::add_server_emote`] is.
+    fn remove_server_emote(&self, shortcode: SharedString) {
+        let _ = shortcode;
+    }
+
     /// Revoke the invite `code`, as the request `request`. Answered with
     /// [`InvitesNews::Revoked`] or [`InvitesNews::Refused`].
     fn revoke_invite(&self, request: SharedString, code: SharedString) {

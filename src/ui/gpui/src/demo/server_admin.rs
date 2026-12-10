@@ -1,8 +1,9 @@
 //! What the demo server keeps for the pages of its administration that are
 //! not lists of people: its settings, said only when asked, as Starling
-//! says them; its open invites; and whether a change to its livery goes.
+//! says them; its open invites; whether a change to its livery goes; and
+//! its emotes.
 
-use crate::engine::{InviteInfo, ServerSetting, ServerSettingsSnapshot};
+use crate::engine::{InviteInfo, ServerEmote, ServerSetting, ServerSettingsSnapshot};
 
 /// What the demo server keeps.
 #[derive(Debug)]
@@ -25,6 +26,22 @@ pub(crate) struct ServerAdmin {
     /// Why a change to the livery does not go out, where a test says one
     /// does not.
     pub livery_refused: Option<String>,
+    /// Whether it keeps emotes of its own.
+    pub emotes_kept: bool,
+    /// Its emotes.
+    pub emotes: Vec<ServerEmote>,
+    /// Why a change to its emotes is refused, where a test says one is.
+    pub emotes_refused: Option<String>,
+}
+
+/// One of the demo server's emotes; none has a picture.
+fn emote(shortcode: &str, alias_emoji: &str, description: &str) -> ServerEmote {
+    ServerEmote {
+        shortcode: shortcode.to_owned().into(),
+        alias_emoji: alias_emoji.to_owned().into(),
+        description: description.to_owned().into(),
+        picture: None,
+    }
 }
 
 /// One of the demo server's invites.
@@ -134,6 +151,12 @@ impl ServerAdmin {
             invites_off: false,
             invites_silent: false,
             livery_refused: None,
+            emotes_kept: true,
+            emotes: vec![
+                emote("partyRock", "🎉", "When the raid goes well"),
+                emote("cozyTea", "🍵", ""),
+            ],
+            emotes_refused: None,
         }
     }
 

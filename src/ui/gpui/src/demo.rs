@@ -1665,7 +1665,9 @@ impl Engine for DemoEngine {
                 }
             }
         };
-        self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Invites(news)));
+        self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Invites(
+            news,
+        )));
     }
 
     fn update_livery(&self, edit: crate::engine::LiveryEdit) {
@@ -1676,13 +1678,89 @@ impl Engine for DemoEngine {
             return;
         }
         self.with_state(|state| {
-            let (key, livery) = state.liveries.live.take().unwrap_or_else(|| {
-                ("magical.rocks:64738".to_owned(), std::sync::Arc::default())
-            });
+            let (key, livery) =
+                state.liveries.live.take().unwrap_or_else(|| {
+                    ("magical.rocks:64738".to_owned(), std::sync::Arc::default())
+                });
             let livery = livery::written(&livery, edit);
             state.liveries.live = Some((key, std::sync::Arc::new(livery)));
         });
         self.tell(EngineEvent::LiveryChanged);
+    }
+
+    fn custom_emotes(&self) -> bool {
+        self.server_admin().emotes_kept
+    }
+
+    fn list_server_emotes(&self) {
+        let emotes = self.server_admin().emotes.clone();
+        self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Emotes(
+            crate::engine::EmotesNews::Listed(emotes),
+        )));
+    }
+
+    fn add_server_emote(&self, emote: crate::engine::NewEmote) {
+        let shortcode: gpui::SharedString = emote.shortcode.clone().into();
+        let news = {
+            let mut admin = self.server_admin();
+            if let Some(reason) = admin.emotes_refused.clone() {
+                crate::engine::EmotesNews::Failed {
+                    adding: true,
+                    detail: reason.into(),
+                }
+            } else {
+                let picture = std::fs::read(&emote.path)
+                    .ok()
+                    .and_then(crate::picture::picture)
+                    .map(std::sync::Arc::new);
+                admin.emotes.retain(|held| held.shortcode != shortcode);
+                admin.emotes.push(crate::engine::ServerEmote {
+                    shortcode: shortcode.clone(),
+                    alias_emoji: emote.alias_emoji.into(),
+                    description: emote.description.into(),
+                    picture,
+                });
+                crate::engine::EmotesNews::Added(shortcode)
+            }
+        };
+        let added = matches!(news, crate::engine::EmotesNews::Added(_));
+        self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Emotes(
+            news,
+        )));
+        if added {
+            self.list_server_emotes();
+        }
+    }
+
+    fn remove_server_emote(&self, shortcode: gpui::SharedString) {
+        let news = {
+            let mut admin = self.server_admin();
+            let before = admin.emotes.len();
+            let refused = admin.emotes_refused.clone();
+            if refused.is_none() {
+                admin.emotes.retain(|held| held.shortcode != shortcode);
+            }
+            if let Some(reason) = refused {
+                crate::engine::EmotesNews::Failed {
+                    adding: false,
+                    detail: reason.into(),
+                }
+            } else if admin.emotes.len() == before {
+                crate::engine::EmotesNews::Failed {
+                    adding: false,
+                    detail: "no such emote".into(),
+                }
+            } else {
+                crate::engine::EmotesNews::Removed(shortcode)
+            }
+        };
+        let removed = matches!(news, crate::engine::EmotesNews::Removed(_));
+        self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Emotes(
+            news,
+        )));
+        if removed {
+            self.list_server_emotes();
+        }
     }
 
     fn revoke_invite(&self, request: gpui::SharedString, code: gpui::SharedString) {
@@ -1700,7 +1778,9 @@ impl Engine for DemoEngine {
                 crate::engine::InvitesNews::Revoked { request, code }
             }
         };
-        self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Invites(news)));
+        self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Invites(
+            news,
+        )));
     }
 
     fn server_plugins(&self) -> Vec<crate::engine::ServerPlugin> {

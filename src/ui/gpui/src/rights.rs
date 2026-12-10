@@ -31,6 +31,8 @@ impl Right {
     pub(crate) const SELF_REGISTER: Self = Self(0x8_0000);
     /// Remove somebody's comment or picture. Asked of the root.
     pub(crate) const RESET_CONTENT: Self = Self(0x10_0000);
+    /// Add and remove the server's own emotes. Asked of the root.
+    pub(crate) const MANAGE_EMOTES: Self = Self(0x40_0000);
     /// Send a voice message in the channel.
     pub(crate) const SEND_VOICE_MESSAGE: Self = Self(0x200_0000);
 }
