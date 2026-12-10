@@ -138,12 +138,10 @@ qrcode = { version = "0.14", default-features = false }
 gpui_platform = { git = "https://github.com/Fancy-Mumble/gpui", branch = "develop", default-features = false, features = ["font-kit"] }
 fancy-screenshare = { path = "../../crates/fancy-screenshare" }
 
-# System notifications, where there is no `notify-send` to hand them to.
-# Linux keeps `notify-send`, which links no D-Bus stack into the view.
-# Held at the release the web client builds: it speaks to Windows through
-# the `windows` crate GPUI already builds, where a newer one brings a third
-# copy of that crate for a toast.
-[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+# System notifications on macOS. Linux keeps `notify-send`, which links no
+# D-Bus stack into the view; Windows has GPUI post them, so that they can be
+# taken back (`src/notify.rs`). Held at the release the web client builds.
+[target.'cfg(target_os = "macos")'.dependencies]
 notify-rust = { version = "=4.12.0", default-features = false }
 
 # The call that gives memory not in use back to the system (`src/trim.rs`),

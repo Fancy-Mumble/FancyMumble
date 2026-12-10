@@ -107,6 +107,7 @@ impl Launch {
         startup.done("platform");
         cx.set_text_rendering_mode(text_rendering_mode());
         ui::keys::bind(cx);
+        notify::install(cx);
 
         let (engine, store) = start_engine();
         startup.done("engine");

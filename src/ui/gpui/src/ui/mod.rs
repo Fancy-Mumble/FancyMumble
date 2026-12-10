@@ -792,8 +792,12 @@ impl Shell {
             cx.observe_window_activation(window, |shell, window, cx| {
                 shell.engine.set_focused(window.is_window_active());
                 shell.retitle(window);
-                // Nobody is looking: what is not in use can go.
-                if !window.is_window_active() {
+                if window.is_window_active() {
+                    // What the toasts told of is on screen now: they, and
+                    // the count they put on the taskbar button, go.
+                    crate::notify::clear(cx);
+                } else {
+                    // Nobody is looking: what is not in use can go.
                     crate::trim::soon(cx);
                 }
                 cx.notify();
