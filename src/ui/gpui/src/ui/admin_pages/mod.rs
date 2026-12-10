@@ -16,6 +16,8 @@ mod acl_view;
 mod bans;
 mod bans_view;
 mod countries;
+mod emotes;
+mod emotes_view;
 mod invites;
 mod invites_view;
 mod livery;
@@ -42,11 +44,13 @@ use crate::theme::Theme;
 use crate::words::t;
 
 #[cfg(test)]
-pub(super) use server_settings::ANSWER as SETTINGS_ANSWER;
+pub(super) use emotes::Status as EmoteStatus;
 #[cfg(test)]
 pub(super) use invites::DEADLINE as INVITES_DEADLINE;
 #[cfg(test)]
 pub(super) use livery::Slot as LiverySlot;
+#[cfg(test)]
+pub(super) use server_settings::ANSWER as SETTINGS_ANSWER;
 pub(super) use users::Act;
 
 /// The channel a server keeps its roles in, as groups.
@@ -62,10 +66,11 @@ pub(super) enum AdminPage {
     ServerSettings,
     Invites,
     Livery,
+    Emotes,
 }
 
 impl AdminPage {
-    pub(super) const ALL: [Self; 7] = [
+    pub(super) const ALL: [Self; 8] = [
         Self::Users,
         Self::Roles,
         Self::Bans,
@@ -73,6 +78,7 @@ impl AdminPage {
         Self::ServerSettings,
         Self::Invites,
         Self::Livery,
+        Self::Emotes,
     ];
 
     /// What the web UI calls it (`AdminPageId`); its entry in the column
@@ -86,6 +92,7 @@ impl AdminPage {
             Self::ServerSettings => "serverSettings",
             Self::Invites => "invites",
             Self::Livery => "livery",
+            Self::Emotes => "emotes",
         }
     }
 
@@ -104,6 +111,7 @@ impl AdminPage {
             Self::ServerSettings => t!("Server settings"),
             Self::Invites => t!("Invites"),
             Self::Livery => t!("Livery"),
+            Self::Emotes => t!("Emotes"),
         }
     }
 
@@ -136,6 +144,9 @@ impl AdminPage {
             // The server takes a change to its livery only from who may
             // write the root's rules.
             Self::Livery => root.has(Right::WRITE),
+            // Only a server that keeps emotes of its own has them to
+            // manage, and only who may manage them at the root.
+            Self::Emotes => shell.engine.custom_emotes() && root.has(Right::MANAGE_EMOTES),
         }
     }
 }
@@ -150,6 +161,7 @@ pub(super) struct Open {
     settings: Option<server_settings::SettingsPage>,
     invites: Option<invites::InvitesPage>,
     livery: Option<livery::LiveryPage>,
+    emotes: Option<emotes::EmotesPage>,
 }
 
 impl Shell {
@@ -171,6 +183,7 @@ impl Shell {
             settings: None,
             invites: None,
             livery: None,
+            emotes: None,
         });
         match page {
             AdminPage::Users => self.open_users(cx),
@@ -180,6 +193,7 @@ impl Shell {
             AdminPage::ServerSettings => self.open_server_settings(cx),
             AdminPage::Invites => self.open_invites(cx),
             AdminPage::Livery => self.open_livery(cx),
+            AdminPage::Emotes => self.open_emotes(cx),
         }
         cx.notify();
     }
@@ -208,14 +222,27 @@ impl Shell {
         };
         let dismissed = open.users.as_mut().is_some_and(users::Users::dismiss)
             || open.bans.as_mut().is_some_and(bans::Bans::dismiss)
-            || open.roles.as_mut().is_some_and(roles_page::RolesPage::dismiss)
+            || open
+                .roles
+                .as_mut()
+                .is_some_and(roles_page::RolesPage::dismiss)
             || open.acl.as_mut().is_some_and(acl_page::AclPage::dismiss)
             || open
                 .settings
                 .as_mut()
                 .is_some_and(server_settings::SettingsPage::dismiss)
-            || open.invites.as_mut().is_some_and(invites::InvitesPage::dismiss)
-            || open.livery.as_mut().is_some_and(livery::LiveryPage::dismiss);
+            || open
+                .invites
+                .as_mut()
+                .is_some_and(invites::InvitesPage::dismiss)
+            || open
+                .livery
+                .as_mut()
+                .is_some_and(livery::LiveryPage::dismiss)
+            || open
+                .emotes
+                .as_mut()
+                .is_some_and(emotes::EmotesPage::dismiss);
         if dismissed {
             cx.notify();
         }
@@ -243,6 +270,7 @@ impl Shell {
             AdminNews::SettingsRefused(reason) => self.server_settings_news(Some(reason), cx),
             AdminNews::Invites(news) => self.invites_news(news, cx),
             AdminNews::LiveryRefused(reason) => self.livery_refused(reason, cx),
+            AdminNews::Emotes(news) => self.emotes_news(news, cx),
         }
     }
 
@@ -290,6 +318,7 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> O
         }
         AdminPage::Invites => invites_view::render(open.invites.as_ref()?, cx),
         AdminPage::Livery => livery_view::render(shell, open.livery.as_ref()?, theme, cx),
+        AdminPage::Emotes => emotes_view::render(open.emotes.as_ref()?, theme, cx),
     };
     Some(
         div()
@@ -311,6 +340,9 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> O
 /// What the page of the administration on show has open over the window:
 /// its dialogs.
 pub(super) fn overlay(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> Option<AnyElement> {
-    let users = shell.panels.admin_page.as_ref()?.users.as_ref()?;
-    users_view::dialogs(shell, users, theme, cx)
+    let open = shell.panels.admin_page.as_ref()?;
+    if let Some(emotes) = open.emotes.as_ref() {
+        return emotes_view::dialogs(emotes, cx);
+    }
+    users_view::dialogs(shell, open.users.as_ref()?, theme, cx)
 }

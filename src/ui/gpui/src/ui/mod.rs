@@ -88,6 +88,8 @@ mod tests_dock;
 #[cfg(test)]
 mod tests_admin_pages;
 #[cfg(test)]
+mod tests_admin_emotes;
+#[cfg(test)]
 mod tests_admin_invites;
 #[cfg(test)]
 mod tests_admin_livery;
