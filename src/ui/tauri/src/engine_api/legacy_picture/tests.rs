@@ -106,9 +106,10 @@ fn the_whole_message_stays_within_every_limit_and_uses_most_of_it() {
         assert!(crate::engine_api::gifs::accepted(&body, limits(limit)));
         assert!(body.contains("<img"), "a copy at {limit}");
         assert!(body.contains("notes.txt (5 bytes)"), "the other file keeps its line");
-        // Most of the room is used: a copy is not a thumbnail.
+        // Smaller than the box only where the room ran out, and then most
+        // of the room is used.
         let shown = picture_in(&body[body.find("<!-- FANCY_LEGACY --><img").unwrap()..]);
-        if shown.width() < 1400 {
+        if shown.width() < 420 {
             assert!(length(&body) * 10 >= limit as usize * 7, "{} of {limit}", length(&body));
         }
     }
@@ -128,7 +129,7 @@ fn several_copies_share_the_room_and_a_stacked_height() {
     let blocks: Vec<&str> = body.split('\n').filter(|line| line.contains("<img")).collect();
     assert_eq!(blocks.len(), 3);
     for block in blocks {
-        assert!(picture_in(block).height() <= 600, "1800 shared by three");
+        assert!(picture_in(block).height() <= stacked_height(3));
     }
 }
 
@@ -149,35 +150,38 @@ fn too_little_room_or_no_markup_keeps_the_line() {
 
 #[test]
 fn size_is_kept_and_quality_given_up_first() {
-    let picture = photo(800, 500);
+    let picture = photo(400, 250);
     let fitter = Fitter::new(&picture, LEGACY_BOX, usize::MAX);
     let at_floor = jpeg(&fitter.opaque, QUALITY_FLOOR).unwrap();
     // Room for the full size at the lowest quality worth sending: full size.
     let room = at_floor.address_len() + 16;
     let copy = LegacyPicture::new(&picture, &[]).fitted(room, LEGACY_BOX.1).unwrap();
-    assert_eq!((copy.kind, copy.size), ("image/jpeg", (800, 500)));
+    assert_eq!((copy.kind, copy.size), ("image/jpeg", (400, 250)));
     assert!(copy.address_len() <= room);
     // A little less, and it is made smaller rather than worse.
     let copy = LegacyPicture::new(&picture, &[]).fitted(room - 2_000, LEGACY_BOX.1).unwrap();
-    assert!(copy.size.0 < 800, "{:?}", copy.size);
+    assert!(copy.size.0 < 400, "{:?}", copy.size);
     assert!(copy.address_len() <= room - 2_000);
 }
 
 #[test]
-fn a_large_picture_is_held_to_the_box() {
+fn a_large_picture_is_held_to_mumble_1_3s_box() {
+    assert_eq!(LEGACY_BOX, (480, 270));
     let kept = LegacyPicture::new(&photo(3200, 1200), &[]);
-    assert_eq!(kept.size(), (1600, 600));
+    assert_eq!(kept.size(), (480, 180));
     let copy = kept.fitted(usize::MAX, LEGACY_BOX.1).unwrap();
-    assert_eq!(copy.size, (1600, 600));
-    assert_eq!(stacked_height(1), 1000);
-    assert_eq!(stacked_height(4), 450);
+    assert_eq!(copy.size, (480, 180));
+    let tall = LegacyPicture::new(&photo(1000, 2000), &[]);
+    assert_eq!(tall.size(), (135, 270), "the height is held too");
+    assert_eq!(stacked_height(1), 270);
+    assert_eq!(stacked_height(4), 270);
 }
 
 #[test]
 fn few_colours_go_as_png_and_a_photograph_as_jpeg() {
-    let copy = LegacyPicture::new(&card(1200, 700), &[]).fitted(131_000, 1000).unwrap();
-    assert_eq!((copy.kind, copy.size), ("image/png", (1200, 700)));
-    let copy = LegacyPicture::new(&photo(1200, 700), &[]).fitted(131_000, 1000).unwrap();
+    let copy = LegacyPicture::new(&card(400, 250), &[]).fitted(131_000, 270).unwrap();
+    assert_eq!((copy.kind, copy.size), ("image/png", (400, 250)));
+    let copy = LegacyPicture::new(&photo(400, 250), &[]).fitted(131_000, 270).unwrap();
     assert_eq!(copy.kind, "image/jpeg");
 }
 
@@ -260,7 +264,7 @@ fn an_album_sends_copies_of_its_first_four_and_names_the_rest() {
         assert_eq!(copies.len(), 4, "{count}");
         for copy in &copies {
             let shown = picture_in(copy);
-            assert!(shown.height() <= 450, "{count}: {:?}", shown.dimensions());
+            assert!(shown.height() <= stacked_height(4), "{count}: {:?}", shown.dimensions());
             assert!(shown.width() >= 300, "{count}: {:?}", shown.dimensions());
         }
         // Every picture past the fourth keeps its line.

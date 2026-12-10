@@ -113,7 +113,7 @@ describe("legacy fallback", () => {
     expect(blocks).toHaveLength(4);
     expect(fitDataUrl).toHaveBeenCalledTimes(4);
     for (const call of fitDataUrl.mock.calls) {
-      expect(call[2]).toMatchObject({ maxWidth: 1600, maxHeight: 450, legacy: true });
+      expect(call[2]).toMatchObject({ maxWidth: 480, maxHeight: 270, legacy: true });
     }
   });
 
@@ -129,7 +129,7 @@ describe("legacy fallback", () => {
     );
     expect(fitDataUrl).toHaveBeenCalledTimes(3);
     for (const call of fitDataUrl.mock.calls) {
-      expect(call[2]).toMatchObject({ maxWidth: 1600, maxHeight: 600 });
+      expect(call[2]).toMatchObject({ maxWidth: 480, maxHeight: 270 });
     }
   });
 });

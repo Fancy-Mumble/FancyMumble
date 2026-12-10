@@ -23,10 +23,11 @@ use std::sync::Arc;
 use fancy_utils::html::{LEGACY_FALLBACK_CLOSE, LEGACY_FALLBACK_OPEN};
 use image::{DynamicImage, GenericImageView as _, RgbImage};
 
-/// The largest a copy is: the box the web client fits inline pictures into,
-/// and what a stock client scales its own pasted pictures into. Larger, and
-/// a stock client refuses to lay the message out at all.
-pub const LEGACY_BOX: (u32, u32) = (1600, 1000);
+/// The largest a copy is: the box Mumble 1.3 scaled its own pasted pictures
+/// into, and the web client's copies too. Mumble 1.5 grew its box to
+/// 1600x1000, but a copy that size takes over a stock client's chat; it is a
+/// glimpse, and the link under it opens the file.
+pub const LEGACY_BOX: (u32, u32) = (480, 270);
 /// The height several copies in one message share: a stock client lays out
 /// no message taller than 2048 pixels.
 const STACK_HEIGHT: u32 = 1800;

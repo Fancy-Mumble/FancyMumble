@@ -49,7 +49,7 @@ fn a_shared_picture_goes_with_a_copy_for_stock_clients_that_the_view_never_draws
     let length = wire.encode_utf16().count();
     assert!(length <= 131_072, "{length}");
 
-    // What a stock client decodes: large, held to the box.
+    // What a stock client decodes: held to Mumble 1.3's box, and filling it.
     use base64::Engine as _;
     let start = copy.find(";base64,").expect("data") + ";base64,".len();
     let end = start + copy[start..].find('"').expect("its end");
@@ -57,11 +57,9 @@ fn a_shared_picture_goes_with_a_copy_for_stock_clients_that_the_view_never_draws
         .decode(&copy[start..end])
         .expect("base64");
     let shown = image::load_from_memory(&bytes).expect("a picture");
-    assert!(
-        shown.width() >= 1200 && shown.width() <= 1600,
-        "{}",
-        shown.width()
-    );
+    let (width, height) = (shown.width(), shown.height());
+    assert!(width <= 480 && height <= 270, "{width}x{height}");
+    assert!(width == 480 || height == 270, "{width}x{height}");
 
     // The view draws the message from what a Fancy client reads: no copy.
     shell.read_with(cx, |shell, _| {
@@ -94,6 +92,9 @@ fn a_password_share_goes_without_a_copy(cx: &mut TestAppContext) {
     );
     let sent = engine.shares_sent();
     assert!(!sent[0].contains("<img"), "{}", &sent[0]);
-    assert!(sent[0].contains("<!-- FANCY_LEGACY -->") && sent[0].contains(" card.png ("), "named instead");
+    assert!(
+        sent[0].contains("<!-- FANCY_LEGACY -->") && sent[0].contains(" card.png ("),
+        "named instead"
+    );
     let _ = std::fs::remove_dir_all(folder);
 }

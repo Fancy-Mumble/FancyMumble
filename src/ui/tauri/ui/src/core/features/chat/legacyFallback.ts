@@ -23,7 +23,7 @@
  */
 import type { ChatMessage, FileAccessMode } from "@core/types";
 import { formatBytes } from "@core/utils/format";
-import { escapeAttr, fitDataUrl, INLINE_MAX_WIDTH, mediaToHtml, videoPosterDataUrl } from "@core/utils/media";
+import { escapeAttr, fitDataUrl, mediaToHtml, videoPosterDataUrl } from "@core/utils/media";
 import { bodyToPlainText } from "./bodyText";
 import type { FileAttachmentInfo } from "./fileAttachments";
 import { previewKindForFilename } from "./fileAttachments";
@@ -74,12 +74,21 @@ const DEFAULT_IMAGE_MESSAGE_LENGTH = 131_072;
  * The height every stacked copy in one message shares.
  *
  * A legacy client refuses to lay out a message taller than 2048 pixels and
- * shows "Text object too large to display" instead. One copy is held to the
- * inline box (1000 high) already, but four copies of four photographs on a
- * server with a raised limit stack to 4000. They share this instead, which
- * leaves room under 2048 for the caption and the lines around them.
+ * shows "Text object too large to display" instead. Each copy is held to
+ * `LEGACY_MAX_HEIGHT`, which keeps an album's four well under it; this caps
+ * the stack all the same, leaving room for the caption and the lines around
+ * it, should that box ever grow again.
  */
 const LEGACY_STACK_HEIGHT = 1_800;
+
+/**
+ * The box a copy is fitted into: the one Mumble 1.3 scaled its own pasted
+ * pictures into (the engine's `LEGACY_BOX`). Mumble 1.5 grew it to
+ * 1600x1000, but a copy that size takes over a stock client's chat; it is a
+ * glimpse, and the link under it opens the file.
+ */
+const LEGACY_MAX_WIDTH = 480;
+const LEGACY_MAX_HEIGHT = 270;
 
 /** The most a video's still may take: a glimpse, not a second upload. */
 const MAX_POSTER_BYTES = 48_000;
@@ -153,7 +162,7 @@ async function legacyCopies(
   const count = Math.min(ALBUM_COPIES, sources.filter(isCandidate).length);
   if (count === 0) return sources.map(() => null);
   const limit = imageMessageLength > 0 ? imageMessageLength : DEFAULT_IMAGE_MESSAGE_LENGTH;
-  const maxHeight = Math.floor(LEGACY_STACK_HEIGHT / count);
+  const maxHeight = Math.min(LEGACY_MAX_HEIGHT, Math.floor(LEGACY_STACK_HEIGHT / count));
   // Every block after the body costs the newline that joins it on.
   let remaining = limit - used;
   let left = count;
@@ -190,7 +199,7 @@ async function legacyImageFallback(
     const base64 = await invoke<string>("read_file_base64", { path: source.filePath });
     const fitted = await fitDataUrl(`data:${mimeForFilename(source.filename)};base64,${base64}`, maxChars, {
       reserve,
-      maxWidth: INLINE_MAX_WIDTH,
+      maxWidth: LEGACY_MAX_WIDTH,
       maxHeight,
       legacy: true,
     });
