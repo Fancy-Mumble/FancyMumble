@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use gpui::{App, ContentMask, Global, Hsla, IntoElement, Pixels, Styled, Window, canvas, px};
 
-use crate::paint::{Paint, Picture};
+use crate::paint::{Paint, Picture, SHRINK};
 
 /// How many pictures are kept. The window, the conversation and a few
 /// floating sheets are on screen at once; a resize or a theme change makes
@@ -18,6 +18,8 @@ struct Baked {
     ground: Hsla,
     /// The area it was drawn for, in whole pixels.
     area: (i32, i32),
+    /// How much smaller than that area it is.
+    shrink: f32,
     picture: Picture,
 }
 
@@ -27,12 +29,14 @@ struct Kept(Vec<Baked>);
 
 impl Global for Kept {}
 
-/// The picture of `paint` over `ground` for an area this size: the one
-/// kept, or a new one, with the oldest let go of to make room.
+/// The picture of `paint` over `ground` for an area this size, `shrink`
+/// times smaller: the one kept, or a new one, with the oldest let go of to
+/// make room.
 fn picture(
     paint: &Arc<Paint>,
     ground: Hsla,
     (width, height): (f32, f32),
+    shrink: f32,
     window: &mut Window,
     cx: &mut App,
 ) -> Option<Picture> {
@@ -40,7 +44,10 @@ fn picture(
     let area = (width.round() as i32, height.round() as i32);
     let kept = &mut cx.default_global::<Kept>().0;
     let found = kept.iter().position(|baked| {
-        baked.area == area && baked.ground == ground && Arc::ptr_eq(&baked.paint, paint)
+        baked.area == area
+            && baked.shrink.to_bits() == shrink.to_bits()
+            && baked.ground == ground
+            && Arc::ptr_eq(&baked.paint, paint)
     });
     if let Some(at) = found {
         // Used again: the last to be let go.
@@ -49,7 +56,7 @@ fn picture(
         kept.push(baked);
         return Some(picture);
     }
-    let picture = paint.picture(width, height, ground.into())?;
+    let picture = paint.picture(width, height, shrink, ground.into())?;
     if kept.len() >= KEPT {
         // It would otherwise stay in the atlas for as long as the window
         // lives.
@@ -59,6 +66,7 @@ fn picture(
         paint: Arc::clone(paint),
         ground,
         area,
+        shrink,
         picture: picture.clone(),
     });
     Some(picture)
@@ -85,7 +93,18 @@ pub(crate) fn backdrop(
                 return;
             }
             let size = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-            let Some(picture) = picture(&paint, ground, size, window, cx) else {
+            // A rounded surface cannot have the picture's margin clipped off
+            // (see below), so its picture is drawn a cell to a device pixel:
+            // what its edge picks up from its neighbours in the atlas then
+            // stays within the hairline the surface's border covers. Drawn
+            // small and stretched, the edge smeared a neighbour - an avatar,
+            // a banner - a whole cell into the surface.
+            let shrink = if corner > px(0.0) {
+                1.0 / window.scale_factor()
+            } else {
+                SHRINK
+            };
+            let Some(picture) = picture(&paint, ground, size, shrink, window, cx) else {
                 return;
             };
             // A cell past the surface each way, and clipped to it.
@@ -98,15 +117,27 @@ pub(crate) fn backdrop(
             });
             if corner > px(0.0) {
                 // Rounded: the picture itself is cut to the surface, which
-                // costs it the cell of margin, and a dark hair at the edge
-                // is hidden under the surface's own border.
-                let _ =
-                    window.paint_image(bounds, bounds, gpui::Corners::all(corner), picture.image, 0, false);
+                // costs it the cell of margin, and the device pixel at the
+                // edge is hidden under the surface's own border.
+                let _ = window.paint_image(
+                    bounds,
+                    bounds,
+                    gpui::Corners::all(corner),
+                    picture.image,
+                    0,
+                    false,
+                );
                 return;
             }
             window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                let _ =
-                    window.paint_image(spread, spread, gpui::Corners::default(), picture.image, 0, false);
+                let _ = window.paint_image(
+                    spread,
+                    spread,
+                    gpui::Corners::default(),
+                    picture.image,
+                    0,
+                    false,
+                );
             });
         },
     )
