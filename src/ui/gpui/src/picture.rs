@@ -337,7 +337,7 @@ pub(crate) fn staged(file: &[u8]) -> Staging {
         )]
         let side = |of: u32| ((f64::from(of) * scale).round() as u32).max(1);
         let tile = picture.thumbnail(side(width), side(height)).into_rgb8();
-        let smaller = (made_smaller(kind, &picture, natural)).then(|| picture.thumbnail(SHARED_SIDE, SHARED_SIDE).into_rgb8());
+        let smaller = made_smaller(kind, &picture).then(|| shared_copy(&picture, natural));
         // The whole picture goes before anything is encoded.
         drop(picture);
         (tile, smaller)
@@ -349,17 +349,49 @@ pub(crate) fn staged(file: &[u8]) -> Staging {
         tile: jpeg(&tile, 85).ok(),
         smaller: smaller
             .and_then(|small| jpeg(&small, 85).ok())
+            .filter(|bytes| bytes.len() < file.len())
             .and_then(|bytes| u64::try_from(bytes.len()).ok()),
     }
 }
 
 /// Whether a picture of this kind goes up made smaller when that is asked
-/// for: one larger than [`SHARED_SIDE`] that nothing shows through and that
-/// does not move.
-fn made_smaller(kind: &str, picture: &image::DynamicImage, natural: (u32, u32)) -> bool {
+/// for: one that nothing shows through and that does not move, however
+/// large (a heavy PNG of a screen's size is far lighter as a JPEG). Where
+/// that copy comes out no lighter, it is not used.
+fn made_smaller(kind: &str, picture: &image::DynamicImage) -> bool {
     // What lets the page behind it through would lose that as a JPEG; an
     // animation would stop moving.
-    kind != "image/gif" && !picture.color().has_alpha() && natural.0.max(natural.1) > SHARED_SIDE
+    kind != "image/gif" && !shows_through(picture)
+}
+
+/// The copy of `picture` (`natural` pixels) that goes up made smaller:
+/// no larger than [`SHARED_SIDE`], and never enlarged.
+fn shared_copy(picture: &image::DynamicImage, natural: (u32, u32)) -> image::RgbImage {
+    if natural.0.max(natural.1) > SHARED_SIDE {
+        picture.thumbnail(SHARED_SIDE, SHARED_SIDE).into_rgb8()
+    } else {
+        picture.to_rgb8()
+    }
+}
+
+/// Whether anything shows through `picture`: a channel for it is not
+/// enough, since many a PNG carries one every pixel of which is opaque.
+fn shows_through(picture: &image::DynamicImage) -> bool {
+    use image::DynamicImage as D;
+    match picture {
+        D::ImageLumaA8(_) | D::ImageRgba8(_) => {
+            picture.as_flat_samples_u8().is_none_or(|samples| {
+                let channels = usize::from(samples.layout.channels);
+                samples
+                    .samples
+                    .iter()
+                    .skip(channels - 1)
+                    .step_by(channels)
+                    .any(|a| *a < u8::MAX)
+            })
+        }
+        other => other.color().has_alpha(),
+    }
 }
 
 /// The longer side a picture shared as a file is made no larger than,
@@ -398,9 +430,9 @@ pub(crate) fn outgoing(file: &[u8], smaller: bool) -> Outgoing {
     // still), and the whole picture is let go of before anything is
     // encoded.
     let made = with_opened(file, |picture| {
-        let small = (smaller && made_smaller(kind, &picture, natural)).then(|| {
-            image::DynamicImage::ImageRgb8(picture.thumbnail(SHARED_SIDE, SHARED_SIDE).into_rgb8())
-        });
+        // Scaled down where it is large, and as a JPEG however large.
+        let small = (smaller && made_smaller(kind, &picture))
+            .then(|| image::DynamicImage::ImageRgb8(shared_copy(&picture, natural)));
         let source = small.as_ref().unwrap_or(&picture);
         let legacy = mumble_tauri_lib::engine_api::legacy_picture::LegacyPicture::new(source, file);
         let stand_in = (longer > STAND_IN_SIDE)
@@ -413,7 +445,10 @@ pub(crate) fn outgoing(file: &[u8], smaller: bool) -> Outgoing {
             ..Outgoing::default()
         };
     };
-    let smaller = small.and_then(|small| Some((small.dimensions(), jpeg(&small, 85).ok()?)));
+    // A copy that comes out no lighter than the file is no smaller copy.
+    let smaller = small
+        .and_then(|small| Some((small.dimensions(), jpeg(&small, 85).ok()?)))
+        .filter(|(_, bytes)| bytes.len() < file.len());
     Outgoing {
         pixels: Some(smaller.as_ref().map_or(natural, |(size, _)| *size)),
         smaller: smaller.map(|(_, bytes)| bytes),
@@ -697,10 +732,36 @@ mod tests {
         assert_eq!(dimensions(&tile), Some((1200, 300)));
         let smaller = outgoing(&large, true).smaller.expect("a smaller copy");
         assert_eq!(staging.smaller, u64::try_from(smaller.len()).ok());
-        // A small one is shown whole, and is not made smaller.
-        let small = staged(&noisy_png(40));
+        // A small one is shown whole. It is not scaled, but a PNG lighter
+        // as a JPEG goes up as one; one that would come out heavier does not.
+        let noisy = noisy_png(40);
+        let small = staged(&noisy);
         assert_eq!(small.tile.as_deref().and_then(dimensions), Some((40, 40)));
-        assert_eq!(small.smaller, None);
+        assert!(
+            small
+                .smaller
+                .is_some_and(|made| made < u64::try_from(noisy.len()).unwrap_or(u64::MAX))
+        );
+        assert_eq!(outgoing(&noisy, true).pixels, Some((40, 40)), "not scaled");
+        let mut flat = Vec::new();
+        image::ImageBuffer::from_pixel(40, 40, image::Rgb([7u8, 7, 7]))
+            .write_to(&mut std::io::Cursor::new(&mut flat), image::ImageFormat::Png)
+            .expect("a png");
+        assert_eq!(staged(&flat).smaller, None, "lighter as it is");
+        // An alpha channel nothing shows through is no reason to keep a PNG;
+        // one pixel that does show through is.
+        let rgba = |alpha: u8| {
+            let mut png = Vec::new();
+            image::RgbaImage::from_fn(64, 64, |x, y| {
+                let a = if (x, y) == (0, 0) { alpha } else { u8::MAX };
+                image::Rgba([((x * 37) ^ (y * 91)) as u8, (x * y) as u8, (y * 53) as u8, a])
+            })
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .expect("a png");
+            png
+        };
+        assert!(staged(&rgba(u8::MAX)).smaller.is_some(), "opaque throughout");
+        assert_eq!(staged(&rgba(0)).smaller, None, "one pixel shows through");
         assert_eq!(staged(b"words"), Staging::default());
     }
 }
