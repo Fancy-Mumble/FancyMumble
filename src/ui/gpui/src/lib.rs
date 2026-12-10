@@ -23,6 +23,8 @@ mod formats;
 mod gif;
 mod hotkeys;
 mod livery;
+mod markdown;
+mod marketplace;
 mod notify;
 mod page;
 mod paint;
