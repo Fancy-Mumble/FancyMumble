@@ -39,6 +39,7 @@ mod shape;
 mod voiced;
 mod page;
 mod recorder;
+mod rich_field;
 mod role_pill;
 mod select;
 mod text_box;
@@ -84,6 +85,7 @@ pub(crate) use heading::{Field, GroupTitle, LINE, PageTitle, ValueHeader};
 pub(crate) use lit::take_lit;
 pub(crate) use edges::{Edge, edged};
 pub(crate) use marked_field::MarkedField;
+pub(crate) use rich_field::RichField;
 pub(crate) use member_picker::MemberPicker;
 pub(crate) use marks::{conversation_ground, expander_ring, hazard, rail_wordmark};
 pub(crate) use plates::{

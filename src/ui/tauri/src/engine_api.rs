@@ -16,6 +16,7 @@ pub mod clock;
 pub mod emotes;
 pub mod identity;
 pub mod jumps;
+pub mod keys;
 pub mod privacy;
 pub mod reset;
 pub mod gifs;
@@ -213,6 +214,12 @@ pub enum EngineEvent {
         /// The channel.
         channel: u32,
     },
+    /// Who holds the key of a channel whose history is sealed changed:
+    /// read [`EngineHandle::key_holders`] again.
+    KeyHolders {
+        /// The channel.
+        channel: u32,
+    },
     /// Somebody else put a poll to a channel.
     Poll(PollInfo),
     /// Somebody else answered a poll.
@@ -375,7 +382,7 @@ pub struct ServerDetails {
 }
 
 /// What a server knows of one user's connection.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UserStats {
     /// Whose.
     pub session: u32,
@@ -400,6 +407,87 @@ pub struct UserStats {
     /// server tells only an administrator, and only when there is more than
     /// one; empty otherwise.
     pub devices: Vec<UserStats>,
+    /// The control channel's round trips, as the server measured them.
+    pub tcp: RoundTrips,
+    /// The voice channel's round trips; all zero when voice is tunnelled.
+    pub udp: RoundTrips,
+    /// How much they send, in bytes a second, where the server said.
+    pub bandwidth: Option<u32>,
+    /// Whether their certificate is a strong one. A server tells only an
+    /// administrator and the user themselves, so `None` is unknown, never
+    /// weak.
+    pub strong_certificate: Option<bool>,
+    /// Whether their client speaks Opus; told as `strong_certificate` is.
+    pub opus: Option<bool>,
+    /// Voice packets the server took from them since they connected.
+    pub from_client: Option<PacketCounts>,
+    /// Voice packets the server sent them since they connected.
+    pub from_server: Option<PacketCounts>,
+    /// The same counts over the server's last few seconds only.
+    pub rolling: Option<RollingCounts>,
+}
+
+/// One channel's round trips, as a server measured them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RoundTrips {
+    /// How many pings went over it.
+    pub packets: u32,
+    /// Their average, in microseconds.
+    pub average_us: u32,
+    /// How far they strayed from it, in microseconds: the square root of
+    /// the variance the server sends, as Mumble's own client shows it.
+    pub deviation_us: u32,
+}
+
+/// What became of voice packets one way.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PacketCounts {
+    /// Those that came in time.
+    pub good: u32,
+    /// Those that came, but too late to play.
+    pub late: u32,
+    /// Those that never came.
+    pub lost: u32,
+    /// How often the stream's crypt state had to be set again.
+    pub resync: u32,
+}
+
+/// Packet counts over a window of recent seconds rather than the whole
+/// connection.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RollingCounts {
+    /// How many seconds the window holds.
+    pub window_secs: u32,
+    /// Those the server took from them in it.
+    pub from_client: PacketCounts,
+    /// Those the server sent them in it.
+    pub from_server: PacketCounts,
+}
+
+impl PacketCounts {
+    fn counted(packets: crate::state::types::PacketStats) -> Self {
+        Self {
+            good: packets.good,
+            late: packets.late,
+            lost: packets.lost,
+            resync: packets.resync,
+        }
+    }
+}
+
+impl RoundTrips {
+    fn measured(packets: u32, average_ms: f32, variance: f32) -> Self {
+        let deviation = if variance.is_finite() && variance > 0.0 {
+            variance.sqrt()
+        } else {
+            0.0
+        };
+        Self {
+            packets,
+            average_us: whole_us(average_ms),
+            deviation_us: whole_us(deviation),
+        }
+    }
 }
 
 impl From<crate::state::types::UserStatsPayload> for UserStats {
@@ -420,6 +508,26 @@ impl From<crate::state::types::UserStatsPayload> for UserStats {
             address: payload.address,
             device_name: payload.device_name,
             devices: payload.devices.into_iter().map(Self::from).collect(),
+            tcp: RoundTrips::measured(
+                payload.tcp_packets,
+                payload.tcp_ping_avg,
+                payload.tcp_ping_var,
+            ),
+            udp: RoundTrips::measured(
+                payload.udp_packets,
+                payload.udp_ping_avg,
+                payload.udp_ping_var,
+            ),
+            bandwidth: payload.bandwidth,
+            strong_certificate: payload.strong_certificate,
+            opus: payload.opus,
+            from_client: payload.from_client.map(PacketCounts::counted),
+            from_server: payload.from_server.map(PacketCounts::counted),
+            rolling: payload.rolling_stats.map(|rolling| RollingCounts {
+                window_secs: rolling.time_window,
+                from_client: PacketCounts::counted(rolling.from_client),
+                from_server: PacketCounts::counted(rolling.from_server),
+            }),
         }
     }
 }
@@ -1390,6 +1498,9 @@ impl EngineEvent {
             CoreEvent::PchatKeyShareRequestsChanged(payload) => Self::KeyRequests {
                 channel: payload.channel_id,
             },
+            CoreEvent::PchatKeyHoldersChanged(payload) => Self::KeyHolders {
+                channel: payload.channel_id,
+            },
             CoreEvent::Poll(payload) => Self::Poll(PollInfo {
                 channel: payload.channel_id,
                 id: payload.poll_id,
@@ -1518,6 +1629,10 @@ impl EngineEvent {
     }
 }
 
+/// The bit of a channel's attributes that marks it as one that only
+/// gathers the rooms under it.
+const STRUCTURAL_ATTRIBUTE: u32 = 6;
+
 /// One channel of the server's tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelInfo {
@@ -1556,6 +1671,11 @@ pub struct ChannelInfo {
     /// Whether it is a private room: detached from the tree, its members
     /// let in by name.
     pub private: bool,
+    /// Whether it only gathers the rooms under it (the structural
+    /// attribute): it is never entered and holds nobody.
+    pub category: bool,
+    /// Whether the server keeps it out of the tree of those not let in.
+    pub hidden: bool,
 }
 
 impl From<ChannelEntry> for ChannelInfo {
@@ -1563,6 +1683,8 @@ impl From<ChannelEntry> for ChannelInfo {
         Self {
             friend_chat: channel.detached && channel.name.starts_with(DM_CHANNEL_PREFIX),
             private: channel.detached,
+            category: channel.attributes & (1 << STRUCTURAL_ATTRIBUTE) != 0,
+            hidden: channel.hidden,
             permissions: channel.permissions,
             signal: channel.pchat_protocol == Some(PchatProtocol::SignalV1),
             temporary: channel.temporary,
@@ -3802,6 +3924,21 @@ fn picture_limit(stated: usize) -> usize {
 fn whole_ms(measured: f32) -> u32 {
     if measured.is_finite() {
         measured.round().clamp(0.0, 86_400_000.0) as u32
+    } else {
+        0
+    }
+}
+
+/// A time measured in milliseconds, in whole microseconds; nonsense reads
+/// as zero.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped to what a u32 holds first"
+)]
+fn whole_us(measured: f32) -> u32 {
+    if measured.is_finite() {
+        (f64::from(measured) * 1000.0).round().clamp(0.0, f64::from(u32::MAX)) as u32
     } else {
         0
     }

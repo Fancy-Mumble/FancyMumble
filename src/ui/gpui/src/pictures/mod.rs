@@ -27,6 +27,9 @@ pub(crate) enum Fit {
     Face,
     /// The picture across the head of a card, at the head's shape.
     Banner,
+    /// The picture across the head of a sheet opened over the window: as
+    /// wide as the widest sheet, and cut no flatter than its narrowest is.
+    Sheet,
     /// A picture in a conversation, a banner, a preview.
     Tile,
     /// A picture in a page a server wrote, larger than a tile: as wide as
@@ -67,6 +70,16 @@ impl Fit {
                 fits: (340 * scale, 121 * scale),
                 pixels: u64::MAX,
                 shape: Some((31, 11)),
+                blur: 0,
+                focus: MIDDLE,
+            },
+            // The head of a sheet is 96 tall and 560 to 900 wide: cut to
+            // 15:2, it covers the wide one at its own width and the narrow
+            // one at its own height without being drawn larger than kept.
+            Self::Sheet => Most {
+                fits: (960 * scale, 128 * scale),
+                pixels: u64::MAX,
+                shape: Some((15, 2)),
                 blur: 0,
                 focus: MIDDLE,
             },

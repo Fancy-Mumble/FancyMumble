@@ -692,6 +692,9 @@ impl Shared {
             api::EngineEvent::Whispering(whispering) => {
                 self.tell(EngineEvent::Whispering(whispering));
             }
+            api::EngineEvent::KeyHolders { channel } => {
+                self.tell(EngineEvent::KeyHolders { channel });
+            }
             api::EngineEvent::KeyRequests { channel } => {
                 self.tell(EngineEvent::KeyRequests { channel });
             }
@@ -756,18 +759,21 @@ impl Shared {
                 Some(reason) => EngineEvent::Notice(Some(reason.into())),
                 None => EngineEvent::ScheduleTaken,
             }),
-            api::EngineEvent::UserStats(stats) => self.tell(EngineEvent::Facts {
-                subject: Subject::User(stats.session),
-                facts: user_facts(&stats),
-                // Only for an administrator, and only for a user on several
-                // devices: empty otherwise, which draws no section.
-                devices: devices::listed(
-                    stats
-                        .devices
-                        .iter()
-                        .map(|device| (device.device_name.as_deref(), device)),
-                ),
-            }),
+            api::EngineEvent::UserStats(stats) => {
+                self.tell(EngineEvent::Facts {
+                    subject: Subject::User(stats.session),
+                    facts: user_facts(&stats),
+                    // Only for an administrator, and only for a user on several
+                    // devices: empty otherwise, which draws no section.
+                    devices: devices::listed(
+                        stats
+                            .devices
+                            .iter()
+                            .map(|device| (device.device_name.as_deref(), device)),
+                    ),
+                });
+                self.tell(EngineEvent::Stats(Box::new(stats)));
+            }
             api::EngineEvent::Account(account) => {
                 self.tell(EngineEvent::Account(crate::engine::AccountNews::Settings(account)));
             }
@@ -1304,6 +1310,8 @@ impl Engine for RealEngine {
                     temporary: channel.temporary,
                     max_users: channel.max_users,
                     private: channel.private,
+                    category: channel.category,
+                    hidden: channel.hidden,
                 })
                 .collect(),
             users,
@@ -1395,6 +1403,46 @@ impl Engine for RealEngine {
                 name: asking.name.into(),
             })
             .collect()
+    }
+
+    fn key_holders(&self, channel: u32) -> Vec<crate::engine::KeyHolder> {
+        self.shared
+            .engine
+            .key_holders(channel)
+            .into_iter()
+            .map(|holder| crate::engine::KeyHolder {
+                hash: holder.hash.into(),
+                name: holder.name.into(),
+                online: holder.online,
+            })
+            .collect()
+    }
+
+    fn ask_key_holders(&self, channel: u32) {
+        let shared = Arc::clone(&self.shared);
+        drop(self.runtime.spawn(async move {
+            // The answer comes back as an event of its own.
+            if let Err(error) = shared.engine.query_key_holders(channel).await {
+                tracing::debug!(%error, channel, "who holds the key was not asked");
+            }
+        }));
+    }
+
+    fn kept_weight(&self, id: &str) -> Option<usize> {
+        self.shared
+            .light
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(id)
+            .map(|kept| kept.weight)
+    }
+
+    fn kept_count(&self) -> usize {
+        self.shared
+            .light
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .len()
     }
 
     fn polls(&self, conversation: Conversation) -> Vec<Poll> {
@@ -2501,6 +2549,15 @@ impl Engine for RealEngine {
                         )
                         .await
                 }
+                Action::ChangeChannel {
+                    channel,
+                    name,
+                    html,
+                } => engine.describe_channel_html(channel, name, html).await,
+                Action::TakeKeyOver { channel, wipe } => {
+                    engine.take_key_over(channel, takeover(wipe));
+                    Ok(())
+                }
                 Action::SetChannelPassword { channel, password } => {
                     engine
                         .change_channel(
@@ -2539,6 +2596,14 @@ impl Engine for RealEngine {
                 other => shared.act_on_conversation(other).await,
             }
         });
+    }
+
+    fn watch_stats(&self, session: crate::engine::Session) {
+        let shared = Arc::clone(&self.shared);
+        drop(self.runtime.spawn(async move {
+            // The answer comes back as an event of its own.
+            let _ = shared.engine.request_user_stats(session).await;
+        }));
     }
 
     fn about(&self, subject: Subject) {
@@ -2705,6 +2770,8 @@ impl HeldPoll {
 struct Light {
     html: String,
     text: String,
+    /// How long the body was before it was put away, in bytes.
+    weight: usize,
 }
 
 impl Shared {
@@ -2738,10 +2805,12 @@ impl Shared {
         };
         match put {
             Ok(()) => {
+                let weight = message.html.len();
                 message.html = crate::away::light(&message.html);
                 let kept = Light {
                     html: message.html.clone(),
                     text: message.text.clone(),
+                    weight,
                 };
                 let _ = light.insert(id, kept);
             }
@@ -3167,6 +3236,15 @@ fn now_ms() -> u64 {
         .map_or(0, |since| {
             u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
         })
+}
+
+/// How a key takeover goes: wiping what is kept, or keeping it.
+const fn takeover(wipe: bool) -> api::keys::Takeover {
+    if wipe {
+        api::keys::Takeover::FullWipe
+    } else {
+        api::keys::Takeover::KeyOnly
+    }
 }
 
 /// Keep `read_at` as long as the channel's history: a message read for the

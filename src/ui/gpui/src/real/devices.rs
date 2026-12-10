@@ -44,6 +44,7 @@ mod tests {
             address: Some("192.0.2.7".to_owned()),
             device_name: None,
             devices: Vec::new(),
+            ..api::UserStats::default()
         }
     }
 

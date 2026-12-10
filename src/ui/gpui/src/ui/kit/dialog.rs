@@ -92,10 +92,12 @@ impl RenderOnce for Sheet {
             .occlude()
             .rounded(corner)
             .bg(theme.c.bg0)
+            // The hairline is drawn by the backdrop, over the picture's
+            // edge; the border only keeps its room.
             .border_1()
-            .border_color(theme.c.line2)
+            .border_color(gpui::transparent_black())
             .shadow(theme.c.shadow.cast())
-            .child(backdrop(&theme.c.tint, theme.c.bg0, corner))
+            .child(backdrop(&theme.c.tint, theme.c.bg0, corner, Some(theme.c.line2)))
             // A press on the sheet is not a press on what it floats over.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .children(self.children);

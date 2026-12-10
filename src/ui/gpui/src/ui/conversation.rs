@@ -167,6 +167,7 @@ pub(super) fn render(
             &theme.c.backdrop,
             theme.c.canvas_b,
             px(0.0),
+            None,
         ))
         // What the theme lays over the gradient: dots, rings, the name.
         .children(super::kit::conversation_ground(theme, &conversation_name(shell)))
@@ -1465,6 +1466,12 @@ impl DrawnBody {
             whole: false,
             reading: None,
         }
+    }
+
+    /// Whether it is a stand-in while the whole of it is read: a message
+    /// held light, its pictures being read back.
+    pub(super) const fn is_reading(&self) -> bool {
+        self.reading.is_some()
     }
 
     /// This stand-in, while `reading` reads the whole of it.

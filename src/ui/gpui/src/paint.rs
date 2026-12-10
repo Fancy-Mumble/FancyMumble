@@ -21,7 +21,7 @@ mod pattern;
 pub(crate) use pattern::Pattern;
 
 /// How much smaller than the area it covers the picture is, each way.
-const SHRINK: f32 = 8.0;
+pub(crate) const SHRINK: f32 = 8.0;
 
 /// A length as CSS writes one: of the box, or absolute.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -100,18 +100,25 @@ impl Paint {
     }
 
     /// The paint over `ground`, for an area `width` by `height`, as a picture
-    /// to stretch over that area and one cell more on every side: see
-    /// [`Picture::margin`]. `None` for an area with no size.
+    /// `shrink` times smaller each way, to stretch over that area and one
+    /// cell more on every side: see [`Picture::margin`]. `None` for an area
+    /// with no size.
     ///
     /// The extra cell is what the renderer blends the picture's edge with
     /// when it stretches it. Without one it blends with whatever else is in
     /// its atlas, and the area gets a dark rim.
-    pub(crate) fn picture(&self, width: f32, height: f32, ground: Rgba) -> Option<Picture> {
-        if width < 1.0 || height < 1.0 {
+    pub(crate) fn picture(
+        &self,
+        width: f32,
+        height: f32,
+        shrink: f32,
+        ground: Rgba,
+    ) -> Option<Picture> {
+        if width < 1.0 || height < 1.0 || shrink <= 0.0 {
             return None;
         }
-        let columns = (width / SHRINK).ceil().max(1.0);
-        let rows = (height / SHRINK).ceil().max(1.0);
+        let columns = (width / shrink).ceil().max(1.0);
+        let rows = (height / shrink).ceil().max(1.0);
         let cell = (width / columns, height / rows);
         let ground = [
             ground.r * ground.a,
@@ -122,7 +129,7 @@ impl Paint {
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
-            reason = "a window's size in eighths of a pixel, at least one"
+            reason = "an area's size in cells, at least one"
         )]
         let (across, down) = (columns as u32 + 2, rows as u32 + 2);
         let mut pixels = Vec::with_capacity(across as usize * down as usize * 4);
@@ -439,7 +446,7 @@ mod tests {
     fn the_picture_is_an_eighth_of_the_area_and_opaque() {
         let paint = Paint::parse(WINDOW);
         let picture = paint
-            .picture(1410.0, 758.0, Rgba::default())
+            .picture(1410.0, 758.0, SHRINK, Rgba::default())
             .expect("an area with a size");
         // An eighth each way, and a cell more all round.
         let size = picture.image.size(0);
@@ -447,6 +454,6 @@ mod tests {
         assert!((picture.margin.0 - 1410.0 / 177.0).abs() < 1e-3);
         let pixels = picture.image.as_bytes(0).expect("one frame");
         assert!(pixels.chunks(4).all(|pixel| pixel[3] == 255));
-        assert!(paint.picture(0.0, 10.0, Rgba::default()).is_none());
+        assert!(paint.picture(0.0, 10.0, SHRINK, Rgba::default()).is_none());
     }
 }

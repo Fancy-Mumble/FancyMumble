@@ -69,6 +69,7 @@ pub(super) use market::{
 };
 #[cfg(test)]
 pub(super) use plugins::LOAD_TIMEOUT as PLUGINS_LOAD_TIMEOUT;
+pub(super) use acl_rules::PERMISSIONS;
 pub(super) use users::Act;
 
 /// The channel a server keeps its roles in, as groups.
@@ -365,6 +366,7 @@ impl Shell {
     /// The roles' chips may have changed with them: the columns are
     /// measured again.
     pub(super) fn admin_acl(&mut self, acl: &Acl, cx: &mut Context<Self>) {
+        self.sheet_takes_acl(acl);
         self.acl_page_take(acl, cx);
         if acl.channel != ROOT {
             return;

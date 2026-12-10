@@ -163,6 +163,33 @@ fn clicking_a_channel_reads_it_and_join_moves_into_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_click_on_somebody_with_unread_words_opens_them(cx: &mut TestAppContext) {
+    let (shell, engine, cx) = shell(cx);
+    let unread = |engine: &DemoEngine| {
+        engine
+            .snapshot()
+            .users
+            .iter()
+            .find(|user| user.session == 3)
+            .map(|user| user.unread)
+    };
+    engine.say_as(3, "Rin", Conversation::Direct(3), "psst");
+    cx.run_until_parked();
+    assert_eq!(unread(&engine), Some(1));
+    click(cx, "user-3");
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.open, Some(Conversation::Direct(3)));
+        assert!(shell.info.is_none(), "no card on the way");
+        assert_eq!(shell.messages.len(), 1);
+    });
+    cx.run_until_parked();
+    assert_eq!(unread(&engine), Some(0));
+    // Read, the row goes back to keeping their card.
+    click(cx, "user-3");
+    shell.read_with(cx, |shell, _| assert!(shell.info.is_some()));
+}
+
+#[gpui::test]
 fn a_click_on_somebody_keeps_their_card_and_its_line_writes_to_them(cx: &mut TestAppContext) {
     let (shell, engine, cx) = shell(cx);
     click(cx, "user-3");
@@ -1009,7 +1036,10 @@ fn a_users_menu_sets_their_volume_and_remembers_it(cx: &mut TestAppContext) {
     let (shell, engine, cx) = shell(cx);
     right_click(cx, "user-3");
     shell.read_with(cx, |shell, _| assert!(shell.menu.is_some()));
-    click(cx, "menu-Mute here");
+    // The bar's start: not heard here at all.
+    let bar = cx.debug_bounds("menu-volume").expect("the bar");
+    cx.simulate_click(gpui::point(bar.left(), bar.center().y), Modifiers::none());
+    cx.run_until_parked();
     assert_eq!(
         engine.actions(),
         [Action::SetUserVolume {
@@ -1018,15 +1048,22 @@ fn a_users_menu_sets_their_volume_and_remembers_it(cx: &mut TestAppContext) {
         }]
     );
     shell.read_with(cx, |shell, _| {
-        assert!(shell.menu.is_none(), "choosing closes the menu");
+        assert!(shell.menu.is_some(), "a bar is dragged, and the menu stays");
         assert_eq!(shell.volumes.get(&3), Some(&0.0));
         // Kept by who she is, not by this connection's number for her.
         assert_eq!(shell.volumes.kept().get("h3"), Some(&0.0));
     });
-    // Back as she is sent: nothing left to keep.
-    right_click(cx, "user-3");
-    click(cx, "menu-Volume 100%");
-    shell.read_with(cx, |shell, _| assert!(shell.volumes.kept().is_empty()));
+    // Back about as she is sent, at the bar's middle.
+    let bar = cx.debug_bounds("menu-volume").expect("the bar");
+    cx.simulate_click(bar.center(), Modifiers::none());
+    cx.run_until_parked();
+    shell.read_with(cx, |shell, _| {
+        let kept = shell.volumes.kept().get("h3").copied();
+        assert!(
+            kept.is_none_or(|kept| (kept - 1.0).abs() < 0.05),
+            "{kept:?}"
+        );
+    });
 }
 
 #[gpui::test]
@@ -1250,12 +1287,13 @@ fn a_room_behind_a_password_shows_its_lock_and_asks_before_it_is_joined(cx: &mut
     // What it is, is in its sheet.
     right_click(cx, "channel-2");
     click(cx, "menu-About this channel");
+    assert!(cx.debug_bounds("channel-sheet").is_some());
+    assert!(cx.debug_bounds("channel-kind").is_some());
     shell.read_with(cx, |shell, _| {
-        let info = shell.info.as_ref().expect("its sheet");
-        let kind = info.facts.iter().find(|(name, _)| name.as_ref() == "Kind");
+        let channel = shell.snapshot.channels.iter().find(|c| c.id == 2);
         assert_eq!(
-            kind.map(|(_, value)| value.as_ref()),
-            Some("Behind a password")
+            channel.map(super::about::kind).as_deref(),
+            Some("Restricted")
         );
     });
 }

@@ -592,11 +592,21 @@ fn occupant_row(
         }))
         .when(open, |row| row.bg(theme.c.accent_soft))
         // A click keeps their card, the user's own too; the card is where
-        // to write to them.
+        // to write to them. While what they wrote waits unread, the click
+        // goes straight to it instead.
         .cursor_pointer()
         .when(!open, |row| row.hover(move |style| style.bg(hover)))
         .on_click(cx.listener(move |shell, event: &gpui::ClickEvent, _, cx| {
-            shell.pin_card(session, Some(event.position()), cx);
+            let waiting = shell
+                .snapshot
+                .users
+                .iter()
+                .any(|user| user.session == session && user.unread > 0);
+            if waiting {
+                shell.open_conversation(Conversation::Direct(session), cx);
+            } else {
+                shell.pin_card(session, Some(event.position()), cx);
+            }
         }))
         .child(
             Avatar::new(&user.name)
@@ -958,6 +968,8 @@ mod tests {
             temporary: false,
             max_users: 0,
             private: false,
+            category: false,
+            hidden: false,
         }
     }
 

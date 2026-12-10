@@ -15,6 +15,7 @@ mod audit_log;
 mod file_store;
 mod server_admin;
 mod server_upkeep;
+mod stats;
 mod shares;
 mod voice;
 mod uploads;
@@ -167,6 +168,10 @@ struct State {
     whisper: (Option<WhisperTarget>, bool, u32),
     /// Who is asking for the lounge's key.
     key_requests: Vec<KeyRequest>,
+    /// Who holds the key of each sealed channel.
+    key_holders: std::collections::HashMap<ChannelId, Vec<crate::engine::KeyHolder>>,
+    /// What each channel changed from its sheet says of itself, as HTML.
+    descriptions: std::collections::HashMap<ChannelId, String>,
     /// What the local user has asked to have sent later.
     scheduled: Vec<Scheduled>,
     /// Who is banned.
@@ -384,6 +389,15 @@ impl DemoEngine {
             });
         });
         self.tell(EngineEvent::KeyRequests { channel: LOUNGE });
+    }
+
+    /// Have the server say who holds the key of `channel`.
+    #[cfg(test)]
+    pub(crate) fn hold_key(&self, channel: ChannelId, holders: Vec<crate::engine::KeyHolder>) {
+        self.with_state(|state| {
+            let _ = state.key_holders.insert(channel, holders);
+        });
+        self.tell(EngineEvent::KeyHolders { channel });
     }
 
     /// Who the whisper key speaks to, whether it is held, and how often
@@ -735,6 +749,20 @@ impl State {
                     found.name = name.clone().into();
                 }
             }
+            Action::ChangeChannel {
+                channel,
+                name,
+                html,
+            } => {
+                if let Some(name) = name
+                    && let Some(found) = self.channels.iter_mut().find(|known| known.id == *channel)
+                {
+                    found.name = name.clone().into();
+                }
+                if let Some(html) = html {
+                    let _ = self.descriptions.insert(*channel, html.clone());
+                }
+            }
             Action::DeleteChannel { channel } => {
                 self.channels.retain(|known| known.id != *channel);
             }
@@ -778,6 +806,7 @@ impl State {
             Action::SetUserVolume { .. }
             | Action::ResetComment { .. }
             | Action::DescribeChannel { .. }
+            | Action::TakeKeyOver { .. }
             | Action::SetChannelPassword { .. }
             | Action::Register { .. }
             | Action::SetComment(_) => {}
@@ -870,6 +899,8 @@ impl State {
             temporary: false,
             max_users: 0,
             private: false,
+            category: false,
+            hidden: false,
         });
     }
 
@@ -1036,6 +1067,8 @@ impl State {
             polls: Vec::new(),
             whisper: (None, false, 0),
             key_requests: Vec::new(),
+            key_holders: std::collections::HashMap::new(),
+            descriptions: std::collections::HashMap::new(),
             scheduled: Vec::new(),
             bans: seeded_bans(),
             recording: None,
@@ -1112,6 +1145,8 @@ fn seeded_channels() -> Vec<Channel> {
         temporary: false,
         max_users: 0,
         private: false,
+        category: false,
+        hidden: false,
     };
     vec![
         channel(0, None, "Root"),
@@ -1262,6 +1297,10 @@ impl Engine for DemoEngine {
         // The demo's answers never change; say so anyway, as a real engine
         // would once its servers have replied.
         self.tell(EngineEvent::ServersChanged);
+    }
+
+    fn key_holders(&self, channel: ChannelId) -> Vec<crate::engine::KeyHolder> {
+        self.with_state(|state| state.key_holders.get(&channel).cloned().unwrap_or_default())
     }
 
     fn key_requests(&self, channel: ChannelId) -> Vec<KeyRequest> {
@@ -2428,7 +2467,16 @@ impl Engine for DemoEngine {
         }
     }
 
+    fn watch_stats(&self, session: Session) {
+        self.tell(EngineEvent::Stats(Box::new(stats::measured(session))));
+    }
+
     fn about(&self, subject: Subject) {
+        // What the server measures comes back on its own, as the real
+        // engine's does.
+        if let Subject::User(session) = subject {
+            self.watch_stats(session);
+        }
         // Those whose profiles are kept apart, and what the local user saved.
         if let Subject::User(session) = subject
             && let Some(written) = self.with_state(|state| {
@@ -2480,7 +2528,17 @@ Drives, mostly."
             }),
             _ => None,
         };
-        let html: Option<gpui::SharedString> = pictured.map(Into::into).or(html.map(Into::into));
+        // A channel changed from its sheet says what it was given.
+        let described = match subject {
+            Subject::Channel(channel) => {
+                self.with_state(|state| state.descriptions.get(&channel).cloned())
+            }
+            _ => None,
+        };
+        let html: Option<gpui::SharedString> = described
+            .map(Into::into)
+            .or_else(|| pictured.map(Into::into))
+            .or(html.map(Into::into));
         if subject == Subject::Server {
             self.tell(EngineEvent::Facts {
                 subject,

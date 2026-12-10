@@ -15,7 +15,9 @@ mod band_tabs;
 mod card;
 mod certificates;
 mod channel_form;
+mod channel_sheet;
 mod connect;
+mod cropper;
 mod conversation;
 mod devices;
 mod embeds;
@@ -49,6 +51,7 @@ pub(crate) mod placed;
 mod pages;
 mod prose;
 mod rail;
+mod rich_text;
 mod video_card;
 mod reconnect;
 mod server_editor;
@@ -77,6 +80,8 @@ mod tests_embeds;
 mod tests_player;
 #[cfg(test)]
 mod tests_format_bar;
+#[cfg(test)]
+mod tests_channel_sheet;
 #[cfg(test)]
 mod tests_keyboard;
 #[cfg(test)]
@@ -125,6 +130,8 @@ mod tests_members;
 #[cfg(test)]
 mod tests_user_devices;
 #[cfg(test)]
+mod tests_user_sheet;
+#[cfg(test)]
 mod tests_voice_message;
 #[cfg(test)]
 mod tests_voice_settings;
@@ -145,6 +152,7 @@ mod tests_settings_more;
 pub(crate) mod text_input;
 mod toasts;
 mod tray;
+mod user_sheet;
 mod voice_messages;
 mod welcome;
 mod widgets;
@@ -210,6 +218,9 @@ pub(super) struct Info {
     /// The family their name is set in, where their profile names a face.
     name_family: Option<gpui::SharedString>,
     banner: Option<Arc<gpui::Image>>,
+    /// For a channel: the look its description carries, and what its
+    /// sheet keeps while it is open.
+    channel: channel_sheet::State,
     /// For a user: what they wrote about themselves, as their card shows it.
     written: card::Written,
     /// Where the pointer rested to ask for it, for a card that floats
@@ -221,6 +232,8 @@ pub(super) struct Info {
     /// For a user: the sheet of what the server knows of them, asked for
     /// from their menu, and not their card.
     sheet: bool,
+    /// What that sheet keeps while it is open: the live figures.
+    live: user_sheet::Live,
 }
 
 /// A colour as CSS writes it, `#rrggbb`: for what keeps a colour as a
@@ -1016,11 +1029,14 @@ impl Shell {
         match event {
             EngineEvent::StateChanged => self.state_changed(cx),
             EngineEvent::About { subject, html } => self.take_about(subject, html, cx),
+            // Read again as the sheet that shows them is drawn.
+            EngineEvent::KeyHolders { .. } => cx.notify(),
             EngineEvent::Facts {
                 subject,
                 facts,
                 devices,
             } => self.take_facts(subject, facts, devices),
+            EngineEvent::Stats(stats) => self.take_stats(*stats, cx),
             EngineEvent::ServersChanged => {
                 self.servers = self.engine.saved_servers();
                 self.look_for_carry();
@@ -1236,6 +1252,9 @@ impl Shell {
             // A description or a welcome is a page, drawn as the web client
             // draws one.
             info.body = Some(Arc::new(conversation::DrawnBody::read("")));
+            if let Subject::Channel(_) = subject {
+                info.channel.read(&html);
+            }
             self.read_page(html, cx, move |shell, page, _| {
                 if let Some(info) = shell.info.as_mut().filter(|info| info.subject == subject) {
                     info.page = Some(page);
@@ -1283,32 +1302,24 @@ impl Shell {
                 .find(|session| session.active)
                 .map(|session| session.name.clone()),
         };
-        // A channel's facts are in hand; anybody else's are asked for.
-        let facts = match subject {
-            Subject::Channel(id) => self
-                .snapshot
-                .channels
-                .iter()
-                .find(|channel| channel.id == id)
-                .map(|channel| {
-                    about::channel_facts(channel, &self.snapshot.channels, &self.snapshot.users)
-                }),
-            _ => None,
-        };
         self.info = Some(Info {
             subject,
             title: title.unwrap_or_default(),
             body: None,
             page: None,
-            facts: facts.unwrap_or_default(),
+            // A channel's sheet reads its facts off the tree as it is drawn;
+            // anybody else's are asked for.
+            facts: Vec::new(),
             devices: Vec::new(),
             profile: None,
             name_family: None,
             banner: None,
+            channel: channel_sheet::State::default(),
             written: card::Written::default(),
             hover: None,
             anchor: None,
             sheet: false,
+            live: user_sheet::Live::default(),
         });
         if let Subject::User(_) = subject {
             let line = self
@@ -1319,6 +1330,17 @@ impl Shell {
                 field.clear();
                 field.set_placeholder(line.unwrap_or_default());
             });
+        }
+        // Who holds a sealed channel's key is a round trip, asked for as
+        // its sheet opens.
+        if let Subject::Channel(id) = subject
+            && self
+                .snapshot
+                .channels
+                .iter()
+                .any(|channel| channel.id == id && channel.history)
+        {
+            self.engine.ask_key_holders(id);
         }
         self.engine.about(subject);
         cx.notify();
@@ -1517,6 +1539,27 @@ impl Shell {
         cx.notify();
     }
 
+    /// Count `conversation` read in the snapshot the view draws from.
+    fn clear_unread(&mut self, conversation: Conversation) {
+        let unread = match conversation {
+            Conversation::Channel(id) => self
+                .snapshot
+                .channels
+                .iter_mut()
+                .find(|channel| channel.id == id)
+                .map(|channel| &mut channel.unread),
+            Conversation::Direct(session) => self
+                .snapshot
+                .users
+                .iter_mut()
+                .find(|user| user.session == session)
+                .map(|user| &mut user.unread),
+        };
+        if let Some(unread) = unread {
+            *unread = 0;
+        }
+    }
+
     /// Put `conversation` on screen.
     pub(super) fn open_conversation(&mut self, conversation: Conversation, cx: &mut Context<Self>) {
         if self.open != Some(conversation) {
@@ -1529,6 +1572,10 @@ impl Shell {
             self.open = Some(conversation);
             self.engine.open(conversation);
             self.reload_messages(cx);
+            // Opened is read, once the rule where reading left off is
+            // placed: its badge goes now, not at the next snapshot, or a
+            // second click on the same row would open it again.
+            self.clear_unread(conversation);
             // The one on screen is listed even when it is empty.
             if self.chrome.hide_empty {
                 self.lay_out_column();
@@ -1944,6 +1991,16 @@ impl Shell {
                     .nth(1)
                 {
                     self.pin_card(session, None, cx);
+                }
+            }
+            // The sheet of what the server knows of that user.
+            "sheet" => {
+                let other = self.snapshot.users.iter().map(|user| user.session);
+                if let Some(session) = other
+                    .filter(|s| Some(*s) != self.snapshot.own_session)
+                    .nth(1)
+                {
+                    self.run(menu::Command::About(Subject::User(session)), window, cx);
                 }
             }
             "emoji" => self.open_emoji(emoji::For::Composer, None, cx),
@@ -2508,7 +2565,7 @@ impl Render for Shell {
             .when_some(theme.c.window_line, |shell, line| {
                 shell.border_1().border_color(line)
             })
-            .child(kit::backdrop(&theme.c.window, theme.c.bg0, px(0.0)))
+            .child(kit::backdrop(&theme.c.window, theme.c.bg0, px(0.0), None))
             .when(theme.skin.band, |shell| {
                 shell.child(band::render(self, &theme, window, cx))
             })
@@ -2645,6 +2702,17 @@ impl Shell {
                 Subject::User(_) if !info.sheet => {
                     shell.children(card::render(self, info, theme, window, cx))
                 }
+                Subject::User(_) => shell.children(user_sheet::render(self, info, theme, window, cx)),
+                // A channel gone from the tree has nothing left to describe.
+                Subject::Channel(id) => shell.children(
+                    self.snapshot
+                        .channels
+                        .iter()
+                        .find(|channel| channel.id == id)
+                        .map(|channel| {
+                            channel_sheet::render(self, info, channel, theme, window, cx)
+                        }),
+                ),
                 _ => shell.child(menu::render_info(self, info, theme, cx)),
             })
     }

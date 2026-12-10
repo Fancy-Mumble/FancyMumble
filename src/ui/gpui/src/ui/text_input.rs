@@ -20,6 +20,7 @@ use gpui::{
 };
 
 use super::marking::{Draft, Mark, Rewritten};
+use super::rich_text::{Look, PICTURE, Prose, Tool};
 use super::widgets::EMPHASIS;
 use crate::engine::Setting;
 use crate::theme::{ActiveTheme, Theme};
@@ -235,8 +236,25 @@ struct OverSelection {
     stand: fn(Spot) -> Point<Pixels>,
 }
 
+/// What a rich field writes besides its words: how each stretch is set,
+/// and how what is typed next will be.
+#[derive(Debug, Default)]
+struct Writing {
+    prose: Prose,
+    /// How the next words typed are set, where a tool was used with
+    /// nothing selected; forgotten once the caret moves.
+    typing: Option<Look>,
+}
+
+/// What a picture in a rich field is drawn as: a character as long as the
+/// one it stands for.
+const PICTURE_SHOWN: char = '\u{25A3}';
+
 /// A text field.
 pub(crate) struct TextInput {
+    /// What is written besides the words, in a field that writes HTML as
+    /// it will be read: a description.
+    rich: Option<Writing>,
     /// What reads the marks typed for emphasis, in a field that sets what
     /// is typed the way it will be sent: the composer.
     marks: Option<ReadsMarks>,
@@ -280,6 +298,7 @@ impl TextInput {
     /// An empty field showing `placeholder` until something is typed.
     pub(crate) fn new(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self {
+            rich: None,
             marks: None,
             line: Line::default(),
             marked: None,
@@ -307,6 +326,98 @@ impl TextInput {
     pub(crate) fn multiline(mut self) -> Self {
         self.multiline = true;
         self
+    }
+
+    /// The same field, writing what is typed as it will be read - bold
+    /// heavier, a colour in its colour - and keeping it as HTML: the web
+    /// UI's `RichTextField`. Enter starts a new paragraph.
+    pub(crate) fn rich(mut self) -> Self {
+        self.multiline = true;
+        self.rich = Some(Writing::default());
+        self
+    }
+
+    /// Put `html` in a rich field, the caret after it.
+    pub(crate) fn set_html(&mut self, html: &str) {
+        let prose = Prose::from_html(html);
+        self.set_text(prose.text().to_owned());
+        if let Some(writing) = &mut self.rich {
+            writing.prose = prose;
+            writing.typing = None;
+        }
+    }
+
+    /// What a rich field holds, as HTML; a plain field's text as it is.
+    pub(crate) fn html(&self) -> String {
+        self.rich
+            .as_ref()
+            .map_or_else(|| self.line.text.clone(), |writing| writing.prose.to_html())
+    }
+
+    /// Whether `tool` is on where the caret is, or over all of what is
+    /// selected: what its button shows.
+    pub(crate) fn tool_on(&self, tool: Tool) -> bool {
+        let Some(writing) = &self.rich else {
+            return false;
+        };
+        let selection = self.line.selection();
+        if selection.is_empty() {
+            let look = writing
+                .typing
+                .clone()
+                .unwrap_or_else(|| writing.prose.look_at(selection.start));
+            tool.on(&look)
+        } else {
+            writing.prose.all(&selection, tool)
+        }
+    }
+
+    /// The colour where the caret is, or of the first of what is selected.
+    pub(crate) fn colour(&self) -> Option<[u8; 3]> {
+        let writing = self.rich.as_ref()?;
+        let selection = self.line.selection();
+        if selection.is_empty() {
+            writing
+                .typing
+                .clone()
+                .unwrap_or_else(|| writing.prose.look_at(selection.start))
+                .color
+        } else {
+            writing.prose.color_in(&selection)
+        }
+    }
+
+    /// Turn `tool` on over what is selected, or off where all of it has
+    /// it; with nothing selected, for what is typed next.
+    pub(crate) fn toggle_tool(&mut self, tool: Tool, cx: &mut Context<Self>) {
+        let on = self.tool_on(tool);
+        self.restyle(cx, move |look| tool.set(look, !on));
+    }
+
+    /// Give what is selected `colour`, or its own colour back with `None`;
+    /// with nothing selected, what is typed next.
+    pub(crate) fn set_colour(&mut self, colour: Option<[u8; 3]>, cx: &mut Context<Self>) {
+        self.restyle(cx, move |look| look.color = colour);
+    }
+
+    /// Change how what is selected is set, or how what is typed next is.
+    fn restyle(&mut self, cx: &mut Context<Self>, change: impl Fn(&mut Look)) {
+        let selection = self.line.selection();
+        let Some(writing) = &mut self.rich else {
+            return;
+        };
+        if selection.is_empty() {
+            let mut look = writing
+                .typing
+                .take()
+                .unwrap_or_else(|| writing.prose.look_at(selection.start));
+            change(&mut look);
+            writing.typing = Some(look);
+        } else {
+            writing.prose.restyle(selection, change);
+            cx.emit(InputEvent::Changed);
+        }
+        cx.notify();
     }
 
     /// The same field, setting what is typed the way `reads` says it will
@@ -375,7 +486,11 @@ impl TextInput {
     /// this field: where marks are set, and the field has the keyboard, it
     /// sets `mark`; anywhere else it is the window's.
     fn take_back(&mut self, mark: Mark, window: &Window, cx: &mut Context<Self>) {
-        if self.marks.is_some() && self.focus.is_focused(window) {
+        if self.rich.is_some() && self.focus.is_focused(window) {
+            if let Some(tool) = tool_for(mark) {
+                self.toggle_tool(tool, cx);
+            }
+        } else if self.marks.is_some() && self.focus.is_focused(window) {
             self.toggle_mark(mark, cx);
         } else {
             cx.propagate();
@@ -419,7 +534,8 @@ impl TextInput {
     fn mark_key(&self, keystroke: &gpui::Keystroke, window: &Window) -> Option<Mark> {
         let modifiers = keystroke.modifiers;
         let command = (modifiers.control || modifiers.platform) && !modifiers.alt;
-        if self.marks.is_none() || !command || !self.focus.is_focused(window) {
+        let reads = self.marks.is_some() || self.rich.is_some();
+        if !reads || !command || !self.focus.is_focused(window) {
             return None;
         }
         Mark::ALL
@@ -464,6 +580,10 @@ impl TextInput {
         self.line = Line::default();
         self.line.insert(&text.into());
         self.marked = None;
+        if let Some(writing) = &mut self.rich {
+            writing.prose = Prose::plain(&self.line.text);
+            writing.typing = None;
+        }
     }
 
     /// Give the field the keyboard.
@@ -486,12 +606,20 @@ impl TextInput {
     pub(crate) fn type_text(&mut self, text: &str) {
         self.line.insert(text);
         self.marked = None;
+        if let Some(writing) = &mut self.rich {
+            writing
+                .prose
+                .edit(&self.line.text, writing.typing.take().as_ref());
+        }
     }
 
     /// Empty the field.
     pub(crate) fn clear(&mut self) {
         self.line = Line::default();
         self.marked = None;
+        if let Some(writing) = &mut self.rich {
+            *writing = Writing::default();
+        }
     }
 
     /// Keys that are not text. Text itself is left to propagate, and comes
@@ -501,7 +629,13 @@ impl TextInput {
         let command = keystroke.modifiers.control || keystroke.modifiers.platform;
         if let Some(mark) = self.mark_key(keystroke, window) {
             cx.stop_propagation();
-            self.toggle_mark(mark, cx);
+            if self.rich.is_some() {
+                if let Some(tool) = tool_for(mark) {
+                    self.toggle_tool(tool, cx);
+                }
+            } else {
+                self.toggle_mark(mark, cx);
+            }
             return;
         }
         if let Some(pick) = self.pick_key(&keystroke.key, keystroke.modifiers.shift) {
@@ -511,7 +645,7 @@ impl TextInput {
         }
         let before = self.line.clone();
         let handled = match keystroke.key.as_str() {
-            "enter" if self.multiline && keystroke.modifiers.shift => {
+            "enter" if self.multiline && (keystroke.modifiers.shift || self.rich.is_some()) => {
                 self.line.insert("\n");
                 true
             }
@@ -585,6 +719,12 @@ impl TextInput {
         if *before == self.line {
             return;
         }
+        if let Some(writing) = &mut self.rich {
+            let typing = writing.typing.take();
+            if before.text != self.line.text {
+                writing.prose.edit(&self.line.text, typing.as_ref());
+            }
+        }
         if before.text != self.line.text {
             cx.emit(InputEvent::Changed);
         }
@@ -605,6 +745,8 @@ impl TextInput {
     fn shown(&self, text: &str) -> String {
         if self.obscured {
             DOT.repeat(text.chars().count())
+        } else if self.rich.is_some() {
+            text.replace(PICTURE, PICTURE_SHOWN.encode_utf8(&mut [0; 4]))
         } else {
             text.to_owned()
         }
@@ -690,6 +832,9 @@ impl TextInput {
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.focus, cx);
+        if let Some(writing) = &mut self.rich {
+            writing.typing = None;
+        }
         if let Some(offset) = self.offset_at(event.position) {
             match event.click_count {
                 // A double click takes the word, a triple click everything.
@@ -842,14 +987,19 @@ impl Render for TextInput {
                 .as_ref()
                 .map(|range| self.text_to_drawn(range.start)..self.text_to_drawn(range.end));
             // A password is drawn as dots, and dots are not read for marks.
-            let typed = self
-                .marks
-                .as_ref()
-                .filter(|_| !self.obscured)
-                .map(|reads| reads(&self.line.text))
-                .unwrap_or_default();
+            let (typed, colours) = match &self.rich {
+                Some(writing) => written(&writing.prose),
+                None => (
+                    self.marks
+                        .as_ref()
+                        .filter(|_| !self.obscured)
+                        .map(|reads| reads(&self.line.text))
+                        .unwrap_or_default(),
+                    Vec::new(),
+                ),
+            };
             StyledText::new(self.shown(&self.line.text)).with_highlights(
-                stretches(selected.clone(), marked, &typed)
+                coloured_stretches(selected.clone(), marked, &typed, &colours)
                     .into_iter()
                     .map(|(range, drawn)| (range, drawn.style(&theme))),
             )
@@ -936,6 +1086,47 @@ impl Render for TextInput {
     }
 }
 
+/// The mark a key sets, as the tool a rich field has for it.
+const fn tool_for(mark: Mark) -> Option<Tool> {
+    match mark {
+        Mark::Bold => Some(Tool::Bold),
+        Mark::Italic => Some(Tool::Italic),
+        Mark::Underlined => Some(Tool::Underline),
+        Mark::Struck => Some(Tool::Strike),
+        Mark::Code => Some(Tool::Code),
+        Mark::Hidden => None,
+    }
+}
+
+/// How each stretch of a rich field is set, and the stretches with a colour.
+type Written = (Vec<(Range<usize>, Setting)>, Vec<(Range<usize>, [u8; 3])>);
+
+/// How a rich field's text is drawn: each stretch as it is set, and the
+/// stretches that have a colour. A picture is drawn faint, as a mark is.
+fn written(prose: &Prose) -> Written {
+    let mut typed = Vec::new();
+    let mut colours = Vec::new();
+    for (range, look) in prose.runs() {
+        let setting = Setting {
+            bold: look.bold,
+            italic: look.italic,
+            underlined: look.underline,
+            struck: look.strike,
+            code: look.code,
+            linked: look.link.is_some(),
+            mark: look.picture.is_some(),
+            ..Setting::default()
+        };
+        if setting != Setting::default() {
+            typed.push((range.clone(), setting));
+        }
+        if let Some(colour) = look.color {
+            colours.push((range, colour));
+        }
+    }
+    (typed, colours)
+}
+
 /// Draw `view` over everything else, where `stand` says for the selection
 /// `selected` (as drawn) of `layout`.
 fn float_over(
@@ -980,6 +1171,8 @@ struct Drawn {
     composing: bool,
     /// How it will be set once sent, in a field that reads marks.
     setting: Setting,
+    /// The colour its writer gave it, in a rich field.
+    colour: Option<[u8; 3]>,
 }
 
 impl Drawn {
@@ -990,6 +1183,8 @@ impl Drawn {
             // message will not show them.
             color: if setting.mark {
                 Some(theme.c.dim)
+            } else if let Some([r, g, b]) = self.colour {
+                Some(gpui::rgb(u32::from_be_bytes([0, r, g, b])).into())
             } else if setting.linked {
                 Some(theme.c.accent_text)
             } else {
@@ -1031,15 +1226,27 @@ impl Drawn {
 /// The stretches of drawn text that are selected, being composed or set
 /// apart by a mark, in order and not overlapping, each with which of those
 /// it is. `typed` is in order and does not overlap itself.
+#[cfg(test)]
 fn stretches(
     selected: Range<usize>,
     composing: Option<Range<usize>>,
     typed: &[(Range<usize>, Setting)],
 ) -> Vec<(Range<usize>, Drawn)> {
+    coloured_stretches(selected, composing, typed, &[])
+}
+
+/// As [`stretches`], with the stretches a rich field gives a colour.
+fn coloured_stretches(
+    selected: Range<usize>,
+    composing: Option<Range<usize>>,
+    typed: &[(Range<usize>, Setting)],
+    colours: &[(Range<usize>, [u8; 3])],
+) -> Vec<(Range<usize>, Drawn)> {
     let composing = composing.unwrap_or(0..0);
     let mut cuts: Vec<usize> = [&selected, &composing]
         .into_iter()
         .chain(typed.iter().map(|(range, _)| range))
+        .chain(colours.iter().map(|(range, _)| range))
         .flat_map(|range| [range.start, range.end])
         .collect();
     cuts.sort_unstable();
@@ -1057,6 +1264,10 @@ fn stretches(
                     .find(|(typed, _)| within(typed))
                     .map(|(_, setting)| *setting)
                     .unwrap_or_default(),
+                colour: colours
+                    .iter()
+                    .find(|(coloured, _)| within(coloured))
+                    .map(|(_, colour)| *colour),
             };
             (drawn != Drawn::default()).then_some((range, drawn))
         })
@@ -1161,6 +1372,7 @@ mod tests {
             selected,
             composing,
             setting: Setting::default(),
+            colour: None,
         };
         assert!(
             stretches(3..3, None, &[]).is_empty(),
@@ -1194,7 +1406,8 @@ mod tests {
             Drawn {
                 selected: true,
                 composing: false,
-                setting: bold
+                setting: bold,
+                colour: None,
             }
         );
         assert!(!cut[0].1.selected && cut[0].1.setting.mark);
