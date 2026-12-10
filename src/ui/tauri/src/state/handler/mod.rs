@@ -13,7 +13,7 @@ mod channel_state;
 mod codec_version;
 pub(super) mod custom_reactions_config;
 pub(super) mod draw_stroke;
-pub(super) mod files;
+pub(crate) mod files;
 pub(super) mod forum;
 pub(crate) mod gifs;
 pub(super) mod invites;
