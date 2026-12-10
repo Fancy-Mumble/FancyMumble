@@ -968,6 +968,8 @@ mod tests {
             temporary: false,
             max_users: 0,
             private: false,
+            category: false,
+            hidden: false,
         }
     }
 

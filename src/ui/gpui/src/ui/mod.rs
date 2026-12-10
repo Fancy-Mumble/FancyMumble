@@ -1005,6 +1005,8 @@ impl Shell {
         match event {
             EngineEvent::StateChanged => self.state_changed(cx),
             EngineEvent::About { subject, html } => self.take_about(subject, html, cx),
+            // Read again as the sheet that shows them is drawn.
+            EngineEvent::KeyHolders { .. } => cx.notify(),
             EngineEvent::Facts {
                 subject,
                 facts,

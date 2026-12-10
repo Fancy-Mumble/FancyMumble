@@ -33,6 +33,8 @@ impl Right {
     pub(crate) const RESET_CONTENT: Self = Self(0x10_0000);
     /// Send a voice message in the channel.
     pub(crate) const SEND_VOICE_MESSAGE: Self = Self(0x200_0000);
+    /// Take over the key a channel's kept history is sealed with.
+    pub(crate) const KEY_OWNER: Self = Self(0x20_0000);
 }
 
 /// What the server last said the local user may do in a channel; nothing
@@ -53,6 +55,11 @@ impl Rights {
     #[cfg(test)]
     pub(crate) fn only(rights: &[Right]) -> Self {
         Self(Some(rights.iter().fold(0, |bits, right| bits | right.0)))
+    }
+
+    /// The bits as the server sent them; `None` until it has answered.
+    pub(crate) const fn bits(self) -> Option<u32> {
+        self.0
     }
 
     /// Whether the server has said `right` is held. Until it answers,

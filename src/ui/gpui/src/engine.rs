@@ -298,6 +298,20 @@ pub(crate) enum Action {
         channel: ChannelId,
         text: String,
     },
+    /// Change `channel` from its information sheet: its name, and its
+    /// description as HTML, written as it is to go out (with the channel's
+    /// look at its head). What is `None` is left as it is.
+    ChangeChannel {
+        channel: ChannelId,
+        name: Option<String>,
+        html: Option<String>,
+    },
+    /// Take the key of the sealed `channel` over: with `wipe`, deleting
+    /// everything the server keeps of it; without, keeping it.
+    TakeKeyOver {
+        channel: ChannelId,
+        wipe: bool,
+    },
     /// Have `channel` entered with `password`; empty lets anybody in.
     SetChannelPassword {
         channel: ChannelId,
@@ -655,6 +669,10 @@ pub(crate) struct Channel {
     /// Whether it is a private room: detached from the tree, its members
     /// let in by name.
     pub private: bool,
+    /// Whether it only gathers the rooms under it: it is never entered.
+    pub category: bool,
+    /// Whether the server keeps it out of the tree of those not let in.
+    pub hidden: bool,
 }
 
 impl Channel {
@@ -745,6 +763,16 @@ pub(crate) struct Message {
     pub reply_to: Option<SharedString>,
     /// The reactions on it, in the order each emoji was first used.
     pub reactions: Vec<Reaction>,
+}
+
+/// Somebody who holds the key of a channel whose history is sealed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct KeyHolder {
+    /// Their certificate's hash: who they are, wherever they are.
+    pub hash: SharedString,
+    pub name: SharedString,
+    /// Whether they are connected now.
+    pub online: bool,
 }
 
 /// Somebody who joined an encrypted channel and asks for its key.
@@ -1186,6 +1214,9 @@ pub(crate) enum EngineEvent {
     /// Who is asking for the key of `channel` changed: read
     /// [`Engine::key_requests`] again.
     KeyRequests { channel: ChannelId },
+    /// Who holds the key of `channel` changed: read
+    /// [`Engine::key_holders`] again.
+    KeyHolders { channel: ChannelId },
     /// How far each other reader of `channel` has read.
     Readers {
         channel: ChannelId,
@@ -1442,6 +1473,32 @@ pub(crate) trait Engine: Send + Sync + 'static {
     fn whole(&self, conversation: Conversation, id: &str) -> Option<String> {
         let _ = (conversation, id);
         None
+    }
+
+    /// How long the body of the message `id` was before it was put away
+    /// ([`crate::away`]), in bytes: what the heap got back for it. `None`
+    /// for one that was not.
+    fn kept_weight(&self, id: &str) -> Option<usize> {
+        let _ = id;
+        None
+    }
+
+    /// How many messages are put away, in every conversation.
+    fn kept_count(&self) -> usize {
+        0
+    }
+
+    /// Who holds the key of the sealed `channel`, as the server last said:
+    /// read again on [`EngineEvent::KeyHolders`].
+    fn key_holders(&self, channel: ChannelId) -> Vec<KeyHolder> {
+        let _ = channel;
+        Vec::new()
+    }
+
+    /// Ask the server who holds the key of `channel`; the answer comes as
+    /// [`EngineEvent::KeyHolders`].
+    fn ask_key_holders(&self, channel: ChannelId) {
+        let _ = channel;
     }
 
     /// The newest `limit` messages of `conversation`, oldest first, and

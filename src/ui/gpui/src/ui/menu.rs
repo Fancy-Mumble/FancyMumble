@@ -2123,6 +2123,8 @@ mod tests {
             temporary: false,
             max_users: 0,
             private: false,
+            category: false,
+            hidden: false,
         };
         let reader = channel_items(&channel(Rights::only(&[]), false), Some(1), true, None);
         assert_eq!(
@@ -2232,6 +2234,8 @@ mod tests {
             temporary: false,
             max_users: 0,
             private: false,
+            category: false,
+            hidden: false,
         };
         assert_eq!(
             names(&channel_items(&channel(0, None), Some(1), false, None)),
