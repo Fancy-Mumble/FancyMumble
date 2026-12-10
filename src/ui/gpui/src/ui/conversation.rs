@@ -167,6 +167,7 @@ pub(super) fn render(
             &theme.c.backdrop,
             theme.c.canvas_b,
             px(0.0),
+            None,
         ))
         // What the theme lays over the gradient: dots, rings, the name.
         .children(super::kit::conversation_ground(theme, &conversation_name(shell)))

@@ -81,7 +81,7 @@ kept_paint!(
 
 /// `paint`, filling its relative parent.
 pub(crate) fn layer(paint: &Arc<Paint>) -> impl IntoElement + use<> {
-    super::backdrop::backdrop(paint, gpui::transparent_black(), px(0.0))
+    super::backdrop::backdrop(paint, gpui::transparent_black(), px(0.0), None)
 }
 
 /// A hue for a source, from its name: stable for a source, distinct

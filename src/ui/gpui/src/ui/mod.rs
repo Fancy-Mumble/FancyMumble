@@ -2530,7 +2530,7 @@ impl Render for Shell {
             .when_some(theme.c.window_line, |shell, line| {
                 shell.border_1().border_color(line)
             })
-            .child(kit::backdrop(&theme.c.window, theme.c.bg0, px(0.0)))
+            .child(kit::backdrop(&theme.c.window, theme.c.bg0, px(0.0), None))
             .when(theme.skin.band, |shell| {
                 shell.child(band::render(self, &theme, window, cx))
             })
