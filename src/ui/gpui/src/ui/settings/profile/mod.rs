@@ -437,6 +437,7 @@ fn own_card(own: Option<crate::engine::Session>) -> super::super::Info {
         hover: None,
         anchor: None,
         sheet: false,
+        live: super::super::user_sheet::Live::default(),
     }
 }
 

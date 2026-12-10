@@ -21,6 +21,7 @@ impl Shell {
 
     /// The server sent its ban list.
     pub(super) fn take_bans(&mut self, bans: Vec<Ban>, cx: &mut Context<Self>) {
+        self.sheet_takes_bans(&bans);
         self.admin_bans(bans, cx);
     }
 

@@ -11,6 +11,7 @@ mod file_wire;
 mod link_cards;
 mod profiles;
 mod register;
+mod stats;
 mod shares;
 mod voice;
 mod uploads;
@@ -2196,7 +2197,16 @@ impl Engine for DemoEngine {
         }
     }
 
+    fn watch_stats(&self, session: Session) {
+        self.tell(EngineEvent::Stats(Box::new(stats::measured(session))));
+    }
+
     fn about(&self, subject: Subject) {
+        // What the server measures comes back on its own, as the real
+        // engine's does.
+        if let Subject::User(session) = subject {
+            self.watch_stats(session);
+        }
         // Those whose profiles are kept apart, and what the local user saved.
         if let Subject::User(session) = subject
             && let Some(written) = self.with_state(|state| {

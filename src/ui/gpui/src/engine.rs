@@ -1228,6 +1228,10 @@ pub(crate) enum EngineEvent {
         facts: Vec<(SharedString, SharedString)>,
         devices: Vec<DeviceFacts>,
     },
+    /// Everything the server measured of one user's connection, as asked
+    /// for with [`Engine::about`] or [`Engine::watch_stats`]: what the sheet
+    /// of what the server knows of them charts.
+    Stats(Box<mumble_tauri_lib::engine_api::UserStats>),
     /// Somebody is writing in a channel. Said again while they go on;
     /// nothing says when they stop.
     Typing {
@@ -1624,6 +1628,13 @@ pub(crate) trait Engine: Send + Sync + 'static {
     /// Fetch what there is to read about `subject`; it arrives as
     /// [`EngineEvent::About`].
     fn about(&self, subject: Subject);
+
+    /// Ask the server again what it measures of `session`'s connection,
+    /// and nothing else: it arrives as [`EngineEvent::Stats`]. Asked
+    /// once a second while somebody's sheet is open.
+    fn watch_stats(&self, session: Session) {
+        let _ = session;
+    }
 
     /// How the microphone is used.
     fn voice_settings(&self) -> VoiceSettings;

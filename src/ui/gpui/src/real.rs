@@ -746,18 +746,21 @@ impl Shared {
                 Some(reason) => EngineEvent::Notice(Some(reason.into())),
                 None => EngineEvent::ScheduleTaken,
             }),
-            api::EngineEvent::UserStats(stats) => self.tell(EngineEvent::Facts {
-                subject: Subject::User(stats.session),
-                facts: user_facts(&stats),
-                // Only for an administrator, and only for a user on several
-                // devices: empty otherwise, which draws no section.
-                devices: devices::listed(
-                    stats
-                        .devices
-                        .iter()
-                        .map(|device| (device.device_name.as_deref(), device)),
-                ),
-            }),
+            api::EngineEvent::UserStats(stats) => {
+                self.tell(EngineEvent::Facts {
+                    subject: Subject::User(stats.session),
+                    facts: user_facts(&stats),
+                    // Only for an administrator, and only for a user on several
+                    // devices: empty otherwise, which draws no section.
+                    devices: devices::listed(
+                        stats
+                            .devices
+                            .iter()
+                            .map(|device| (device.device_name.as_deref(), device)),
+                    ),
+                });
+                self.tell(EngineEvent::Stats(Box::new(stats)));
+            }
             api::EngineEvent::Account(account) => {
                 self.tell(EngineEvent::Account(crate::engine::AccountNews::Settings(account)));
             }
@@ -2403,6 +2406,14 @@ impl Engine for RealEngine {
                 other => shared.act_on_conversation(other).await,
             }
         });
+    }
+
+    fn watch_stats(&self, session: crate::engine::Session) {
+        let shared = Arc::clone(&self.shared);
+        drop(self.runtime.spawn(async move {
+            // The answer comes back as an event of its own.
+            let _ = shared.engine.request_user_stats(session).await;
+        }));
     }
 
     fn about(&self, subject: Subject) {

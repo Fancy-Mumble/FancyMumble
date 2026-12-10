@@ -109,6 +109,8 @@ mod tests_members;
 #[cfg(test)]
 mod tests_user_devices;
 #[cfg(test)]
+mod tests_user_sheet;
+#[cfg(test)]
 mod tests_voice_message;
 #[cfg(test)]
 mod tests_voice_settings;
@@ -129,6 +131,7 @@ mod tests_settings_more;
 pub(crate) mod text_input;
 mod toasts;
 mod tray;
+mod user_sheet;
 mod voice_messages;
 mod welcome;
 mod widgets;
@@ -205,6 +208,8 @@ pub(super) struct Info {
     /// For a user: the sheet of what the server knows of them, asked for
     /// from their menu, and not their card.
     sheet: bool,
+    /// What that sheet keeps while it is open: the live figures.
+    live: user_sheet::Live,
 }
 
 /// A colour as CSS writes it, `#rrggbb`: for what keeps a colour as a
@@ -1005,6 +1010,7 @@ impl Shell {
                 facts,
                 devices,
             } => self.take_facts(subject, facts, devices),
+            EngineEvent::Stats(stats) => self.take_stats(*stats, cx),
             EngineEvent::ServersChanged => {
                 self.servers = self.engine.saved_servers();
                 self.look_for_carry();
@@ -1289,6 +1295,7 @@ impl Shell {
             hover: None,
             anchor: None,
             sheet: false,
+            live: user_sheet::Live::default(),
         });
         if let Subject::User(_) = subject {
             let line = self
@@ -1924,6 +1931,16 @@ impl Shell {
                     .nth(1)
                 {
                     self.pin_card(session, None, cx);
+                }
+            }
+            // The sheet of what the server knows of that user.
+            "sheet" => {
+                let other = self.snapshot.users.iter().map(|user| user.session);
+                if let Some(session) = other
+                    .filter(|s| Some(*s) != self.snapshot.own_session)
+                    .nth(1)
+                {
+                    self.run(menu::Command::About(Subject::User(session)), window, cx);
                 }
             }
             "emoji" => self.open_emoji(emoji::For::Composer, None, cx),
@@ -2625,6 +2642,7 @@ impl Shell {
                 Subject::User(_) if !info.sheet => {
                     shell.children(card::render(self, info, theme, window, cx))
                 }
+                Subject::User(_) => shell.children(user_sheet::render(self, info, theme, window, cx)),
                 _ => shell.child(menu::render_info(self, info, theme, cx)),
             })
     }

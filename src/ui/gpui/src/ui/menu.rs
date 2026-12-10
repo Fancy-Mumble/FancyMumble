@@ -563,6 +563,16 @@ pub(super) fn user_items(
 /// What the server lets the local user do to somebody else: nothing it
 /// would refuse is offered. Muting and moving are decided by the channel
 /// they are in, the rest by the root.
+/// What may be done to somebody else, as one list: for the sheet of what
+/// the server knows of them, which offers it as buttons.
+pub(super) fn moderation_items(
+    user: &User,
+    own_channel: Option<ChannelId>,
+    over: Over,
+) -> Vec<Item> {
+    moderation(user, own_channel, over)
+}
+
 fn moderation(user: &User, own_channel: Option<ChannelId>, over: Over) -> Vec<Item> {
     let session = user.session;
     let mut items = Vec::new();
@@ -1124,6 +1134,7 @@ impl Shell {
                 if let Some(info) = self.info.as_mut() {
                     info.sheet = true;
                 }
+                self.watch_user_sheet(cx);
             }
             Command::Ask(question) => self.ask(question, window, cx),
             Command::PickAvatar => self.pick_avatar(cx),

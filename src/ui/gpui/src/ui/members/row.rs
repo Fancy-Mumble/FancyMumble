@@ -284,5 +284,6 @@ impl Shell {
         if let Some(info) = self.info.as_mut() {
             info.sheet = true;
         }
+        self.watch_user_sheet(cx);
     }
 }

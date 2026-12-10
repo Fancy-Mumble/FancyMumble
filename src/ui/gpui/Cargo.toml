@@ -62,6 +62,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 jpeg-decoder = { version = "0.3", default-features = false }
 # Local time, for the clock beside a message and the rule between days.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# The resolver's name for somebody's address, on their sheet.
+dns-lookup = "2"
 # The theme table (assets/themes.json) is generated from the web UI's
 # catalogue and read once at startup.
 serde = { version = "1", features = ["derive"] }
