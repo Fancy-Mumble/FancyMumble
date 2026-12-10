@@ -16,6 +16,8 @@ mod onboarding;
 pub(crate) use onboarding::*;
 mod plugins;
 pub(crate) use plugins::*;
+mod server_admin;
+pub(crate) use server_admin::*;
 
 /// A channel's id on its server.
 pub(crate) type ChannelId = u32;
@@ -1263,6 +1265,8 @@ pub(crate) enum EngineEvent {
     /// The server said which plugins it runs: read
     /// [`Engine::server_plugins`] again.
     PluginsChanged,
+    /// What the server said to the pages of its administration.
+    ServerAdmin(AdminNews),
 }
 
 /// An engine, as this view sees one.
@@ -1757,6 +1761,24 @@ pub(crate) trait Engine: Send + Sync + 'static {
     /// The plugins the server on show says it runs.
     fn server_plugins(&self) -> Vec<ServerPlugin> {
         Vec::new()
+    }
+
+    /// The settings an operator may change, as the server on show last
+    /// said them; `None` before it has.
+    fn server_settings(&self) -> Option<ServerSettingsSnapshot> {
+        None
+    }
+
+    /// Ask the server for its settings. Answered with
+    /// [`AdminNews::Settings`], or with nothing by a server that will not
+    /// say them.
+    fn request_server_settings(&self) {}
+
+    /// Change the settings in `changed`. The server says them again once
+    /// it has taken them; [`AdminNews::SettingsRefused`] when they did not
+    /// go out.
+    fn save_server_settings(&self, changed: Vec<ServerSetting>) {
+        let _ = changed;
     }
 
     /// Where the Signal bridge stands; `None` where nothing could say.

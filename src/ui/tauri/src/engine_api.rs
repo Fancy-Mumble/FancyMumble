@@ -24,6 +24,7 @@ pub mod livery;
 pub mod media;
 pub mod onboarding;
 pub mod plugins;
+pub mod server_settings;
 pub mod voice;
 pub mod whisper;
 pub mod audio;
@@ -327,6 +328,9 @@ pub enum EngineEvent {
     /// The server said which plugins it runs: read
     /// [`EngineHandle::server_plugins`] again.
     PluginsChanged,
+    /// The server said the settings an operator may change: read
+    /// [`EngineHandle::server_settings`] again.
+    ServerSettings,
 }
 
 /// What a server says of itself once connected.
@@ -1484,6 +1488,7 @@ impl EngineEvent {
             CoreEvent::OnboardingConfig(config) => Self::OnboardingConfig(config),
             CoreEvent::OnboardingResponse(response) => Self::OnboardingResponse(response),
             CoreEvent::PluginRegistry(_) => Self::PluginsChanged,
+            CoreEvent::ServerSettings(_) => Self::ServerSettings,
             _ => return None,
         })
     }

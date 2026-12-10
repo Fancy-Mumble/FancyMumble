@@ -1,0 +1,126 @@
+//! What the demo server keeps for the pages of its administration that are
+//! not lists of people: its settings, said only when asked, as Starling
+//! says them.
+
+use crate::engine::{ServerSetting, ServerSettingsSnapshot};
+
+/// What the demo server keeps.
+#[derive(Debug)]
+pub(crate) struct ServerAdmin {
+    /// Its settings; said only once asked for.
+    pub settings: ServerSettingsSnapshot,
+    /// Whether they were asked for: until then the view has none.
+    pub settings_said: bool,
+    /// Whether it says nothing when asked, as a server without them does.
+    pub silent: bool,
+    /// What the passwords among them were last set to; never said back.
+    pub secrets: Vec<(String, String)>,
+}
+
+/// One setting of the demo server's.
+fn setting(key: &str, kind: &str, group: &str, label: &str, value: Option<&str>) -> ServerSetting {
+    ServerSetting {
+        key: key.to_owned(),
+        r#type: kind.to_owned(),
+        group: group.to_owned(),
+        label: label.to_owned(),
+        value: value.map(str::to_owned),
+        options: Vec::new(),
+        secret: false,
+        help: None,
+    }
+}
+
+impl ServerAdmin {
+    pub(crate) fn seeded() -> Self {
+        let settings = vec![
+            ServerSetting {
+                help: Some("Shown in the server list and on the connect screen.".to_owned()),
+                ..setting(
+                    "registername",
+                    "string",
+                    "General",
+                    "Server name",
+                    Some("Magical Rocks"),
+                )
+            },
+            setting(
+                "welcome_text",
+                "html",
+                "General",
+                "Welcome text",
+                Some("<p>Welcome to <b>Magical Rocks</b>. Be kind.</p>"),
+            ),
+            setting(
+                "registerlocation",
+                "country",
+                "General",
+                "Register country",
+                Some("de"),
+            ),
+            ServerSetting {
+                help: Some("0 for no limit.".to_owned()),
+                ..setting("users", "int", "Limits", "Maximum users", Some("100"))
+            },
+            setting(
+                "allowhtml",
+                "bool",
+                "Limits",
+                "Allow HTML in messages",
+                Some("true"),
+            ),
+            ServerSetting {
+                options: vec!["opus".to_owned(), "celt".to_owned()],
+                ..setting("codec", "enum", "Voice", "Codec", Some("opus"))
+            },
+            ServerSetting {
+                secret: true,
+                ..setting(
+                    "serverpassword",
+                    "password",
+                    "Access",
+                    "Server password",
+                    None,
+                )
+            },
+            setting(
+                "plugin.fancy-live-doc.rules",
+                "text",
+                "Plugin: fancy-live-doc",
+                "Rules",
+                Some("max_docs = 8\n"),
+            ),
+        ];
+        Self {
+            settings: ServerSettingsSnapshot {
+                settings,
+                revision: 1,
+            },
+            settings_said: false,
+            silent: false,
+            secrets: Vec::new(),
+        }
+    }
+
+    /// Take `changed` as the server does: each by its key, a secret kept
+    /// and never said back; the revision moves on.
+    pub(crate) fn save_settings(&mut self, changed: Vec<ServerSetting>) {
+        for change in changed {
+            let Some(held) = self
+                .settings
+                .settings
+                .iter_mut()
+                .find(|held| held.key == change.key)
+            else {
+                continue;
+            };
+            if held.secret {
+                self.secrets
+                    .push((change.key, change.value.unwrap_or_default()));
+            } else {
+                held.value = change.value;
+            }
+        }
+        self.settings.revision += 1;
+    }
+}

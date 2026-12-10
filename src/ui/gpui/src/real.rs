@@ -111,6 +111,7 @@ mod devices;
 mod groups;
 mod livery;
 mod profile;
+mod server_admin;
 #[cfg(test)]
 mod account_live;
 #[cfg(test)]
@@ -771,6 +772,9 @@ impl Shared {
                 crate::engine::OnboardingNews::Response(response),
             )),
             api::EngineEvent::PluginsChanged => self.tell(EngineEvent::PluginsChanged),
+            api::EngineEvent::ServerSettings => {
+                self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Settings));
+            }
             api::EngineEvent::Typing { channel, session } => {
                 self.tell(EngineEvent::Typing { channel, session });
             }
@@ -1489,6 +1493,26 @@ impl Engine for RealEngine {
 
     fn picture_limit(&self) -> usize {
         self.shared.engine.picture_limit()
+    }
+
+    fn server_settings(&self) -> Option<crate::engine::ServerSettingsSnapshot> {
+        self.shared.engine.server_settings()
+    }
+
+    fn request_server_settings(&self) {
+        let engine = self.shared.engine.clone();
+        self.admin_spawn(
+            async move { engine.request_server_settings().await },
+            crate::engine::AdminNews::SettingsRefused,
+        );
+    }
+
+    fn save_server_settings(&self, changed: Vec<crate::engine::ServerSetting>) {
+        let engine = self.shared.engine.clone();
+        self.admin_spawn(
+            async move { engine.save_server_settings(changed).await },
+            crate::engine::AdminNews::SettingsRefused,
+        );
     }
 
     fn list(&self, listing: Listing) {

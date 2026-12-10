@@ -11,6 +11,7 @@ mod file_wire;
 mod link_cards;
 mod profiles;
 mod register;
+mod server_admin;
 mod shares;
 mod voice;
 mod uploads;
@@ -56,6 +57,8 @@ pub(crate) struct DemoEngine {
     account: Mutex<account::Desk>,
     /// What the server asks new members, and what Alex answered.
     questions: Mutex<onboarding::Questions>,
+    /// What the server keeps for its administration's pages.
+    server_admin: Mutex<server_admin::ServerAdmin>,
     /// People on other servers, for a test: the session they are on, theirs
     /// there, and their certificate's hash; and the session last turned to.
     elsewhere: Mutex<Elsewhere>,
@@ -335,6 +338,7 @@ impl DemoEngine {
             dual_path: std::sync::atomic::AtomicBool::new(true),
             account: Mutex::new(account::Desk::seeded("Alex")),
             questions: Mutex::new(onboarding::Questions::seeded()),
+            server_admin: Mutex::new(server_admin::ServerAdmin::seeded()),
             elsewhere: Mutex::new(Elsewhere::default()),
             #[cfg(test)]
             uploads: Mutex::default(),
@@ -620,6 +624,14 @@ impl DemoEngine {
     /// The questions and the answers kept.
     pub(crate) fn questions(&self) -> std::sync::MutexGuard<'_, onboarding::Questions> {
         self.questions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// What the server keeps for its administration's pages, for a test
+    /// to read or change.
+    pub(crate) fn server_admin(&self) -> std::sync::MutexGuard<'_, server_admin::ServerAdmin> {
+        self.server_admin
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -1606,6 +1618,27 @@ impl Engine for DemoEngine {
 
     fn submit_onboarding(&self, response: crate::engine::OnboardingResponse) {
         self.questions().response = Some(response);
+    }
+
+    fn server_settings(&self) -> Option<crate::engine::ServerSettingsSnapshot> {
+        let admin = self.server_admin();
+        admin.settings_said.then(|| admin.settings.clone())
+    }
+
+    fn request_server_settings(&self) {
+        {
+            let mut admin = self.server_admin();
+            if admin.silent {
+                return;
+            }
+            admin.settings_said = true;
+        }
+        self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Settings));
+    }
+
+    fn save_server_settings(&self, changed: Vec<crate::engine::ServerSetting>) {
+        self.server_admin().save_settings(changed);
+        self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Settings));
     }
 
     fn server_plugins(&self) -> Vec<crate::engine::ServerPlugin> {
