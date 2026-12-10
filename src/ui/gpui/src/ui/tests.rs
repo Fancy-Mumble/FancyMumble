@@ -2773,16 +2773,59 @@ fn a_friend_is_kept_from_their_menu_and_found_in_the_list(cx: &mut TestAppContex
     right_click(cx, "user-3");
     assert!(cx.debug_bounds("menu-Remove from friends").is_some());
     click(cx, "menu-backdrop");
-    // In the list they are here: a click opens the conversation with them.
+    // In the list they are here: a click opens the conversation with them,
+    // beside the list.
     click(cx, "friends");
     click(cx, "friend-0");
     shell.read_with(cx, |shell, _| {
-        assert!(!shell.panels.friends.open);
+        assert!(shell.panels.friends.open);
         assert_eq!(shell.open, Some(Conversation::Direct(3)));
     });
     click(cx, "friends");
     click(cx, "friend-remove-0");
     shell.read_with(cx, |shell, _| assert!(!shell.is_friend("h3")));
+}
+
+/// A double click on somebody goes to Friends, with the conversation with
+/// them open beside the list, whether they are kept or not.
+#[gpui::test]
+fn a_double_click_on_a_user_opens_friends_with_their_conversation(cx: &mut TestAppContext) {
+    let (shell, _engine, cx) = shell(cx);
+    let at = cx.debug_bounds("user-3").expect("Rin's row").center();
+    for click_count in [1, 2] {
+        cx.simulate_event(gpui::MouseDownEvent {
+            position: at,
+            modifiers: Modifiers::none(),
+            button: gpui::MouseButton::Left,
+            click_count,
+            first_mouse: false,
+        });
+        cx.simulate_event(gpui::MouseUpEvent {
+            position: at,
+            modifiers: Modifiers::none(),
+            button: gpui::MouseButton::Left,
+            click_count,
+        });
+        // Drawn between the two, as on screen: the first click's card
+        // opens under the pointer and takes the second press.
+        cx.run_until_parked();
+        if click_count == 1 {
+            shell.read_with(cx, |shell, _| assert!(shell.info.is_some()));
+        }
+    }
+    shell.read_with(cx, |shell, _| {
+        assert!(shell.panels.friends.open);
+        assert_eq!(shell.open, Some(Conversation::Direct(3)));
+        // Not also their card, from the first click of the two.
+        assert!(shell.info.is_none());
+    });
+    // The list stands in the channel column's place and names them.
+    assert!(cx.debug_bounds("friends-column").is_some());
+    assert!(cx.debug_bounds("messaged-3").is_some());
+    assert!(cx.debug_bounds("user-3").is_none());
+    // Back out, to the channels.
+    click(cx, "friends-close");
+    assert!(cx.debug_bounds("user-3").is_some());
 }
 
 #[gpui::test]

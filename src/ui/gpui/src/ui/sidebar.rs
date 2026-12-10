@@ -602,6 +602,9 @@ fn occupant_row(
                 .users
                 .iter()
                 .any(|user| user.session == session && user.unread > 0);
+            if shell.clicked_user(session, event.click_count(), cx) {
+                return;
+            }
             if waiting {
                 shell.open_conversation(Conversation::Direct(session), cx);
             } else {

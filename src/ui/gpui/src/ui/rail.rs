@@ -298,6 +298,7 @@ fn session_tile(
         .when(wide, |row| row.hover(move |style| style.bg(hover)))
         .on_click(cx.listener(move |shell, _, _, cx| {
             shell.adding_server = false;
+            shell.panels.friends.open = false;
             shell.engine.activate_session(&id);
             cx.notify();
         }))

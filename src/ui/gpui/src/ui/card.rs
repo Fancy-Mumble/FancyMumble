@@ -341,6 +341,17 @@ pub(super) fn render(
         // one that lands anywhere else, which still does what it was for.
         .when(pinned, |card| {
             card.occlude()
+                // Opened under the pointer by a click on their row: the
+                // second press of a double click lands here.
+                .capture_any_mouse_down(cx.listener(
+                    move |shell, event: &gpui::MouseDownEvent, _, cx| {
+                        if event.button == gpui::MouseButton::Left
+                            && shell.pressed_card(session, event.click_count, cx)
+                        {
+                            cx.stop_propagation();
+                        }
+                    },
+                ))
                 .on_mouse_down_out(cx.listener(|shell, _, _, cx| {
                     shell.info = None;
                     cx.notify();

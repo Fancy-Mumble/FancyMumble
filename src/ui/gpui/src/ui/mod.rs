@@ -375,6 +375,7 @@ impl Panels {
     fn keeping(stored: &Settings) -> Self {
         Self {
             friends: friends::Friends {
+                clicked: None,
                 open: false,
                 kept: stored.friends.clone(),
             },
@@ -2607,10 +2608,18 @@ impl Shell {
                 .child(connect::landing(self, theme, cx))
             } else {
                 body.when(self.rail_drawn(theme), |body| body.child(rail::render(self, theme, cx)))
-                    .when(!self.chrome.column_hidden, |body| {
-                        body.child(sidebar::render(self, theme, cx))
-                    })
-                    .child(conversation::render(self, theme, window, cx))
+                // Friends takes the channel column's place, beside the
+                // conversation it opened.
+                .map(|body| {
+                    if self.panels.friends.open {
+                        body.child(friends::render(self, theme, cx))
+                    } else {
+                        body.when(!self.chrome.column_hidden, |body| {
+                            body.child(sidebar::render(self, theme, cx))
+                        })
+                    }
+                })
+                .child(conversation::render(self, theme, window, cx))
             }
         })
     }
@@ -2669,9 +2678,6 @@ impl Shell {
             })
             .when_some(self.panels.later.as_ref(), |shell, panel| {
                 shell.child(later::render(self, panel, theme, cx))
-            })
-            .when(self.panels.friends.open, |shell| {
-                shell.child(friends::render(self, theme, cx))
             })
             .when(self.panels.certs.open, |shell| {
                 shell.child(certificates::render(self, theme, cx))
