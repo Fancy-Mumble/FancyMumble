@@ -51,6 +51,7 @@ pub(crate) mod placed;
 mod pages;
 mod prose;
 mod rail;
+mod rail_arrange;
 mod rich_text;
 mod video_card;
 mod reconnect;
@@ -78,6 +79,8 @@ mod tests_connect;
 mod tests_embeds;
 #[cfg(test)]
 mod tests_player;
+#[cfg(test)]
+mod tests_rail;
 #[cfg(test)]
 mod tests_format_bar;
 #[cfg(test)]
@@ -475,6 +478,8 @@ struct Chrome {
     /// Where the user's own dock was last drawn: the sheet over it grows
     /// out of it.
     dock: std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+    /// Where the rail was last drawn, and the server being carried along it.
+    rail_drag: std::rc::Rc<rail::RailDrag>,
 }
 
 impl Chrome {
@@ -510,6 +515,7 @@ impl Chrome {
             tray: None,
             asides: aside::Asides::remembering(stored.asides.clone()),
             dock: std::rc::Rc::default(),
+            rail_drag: std::rc::Rc::default(),
         }
     }
 }
@@ -640,6 +646,8 @@ pub(crate) struct Shell {
     /// The identity picked to connect as, once one was.
     selected_identity: Option<gpui::SharedString>,
     server_search: Entity<TextInput>,
+    /// How the rail's servers are grouped and narrowed.
+    arrange: rail_arrange::Arrange,
     /// The server's password, for the connect about to be made.
     secrets: connect::Secrets,
     /// The add/edit dialog, while it is open.
@@ -890,6 +898,12 @@ impl Shell {
         let events = Self::listen(engine.events(), cx);
         let stored = store.as_ref().map(Store::settings).unwrap_or_default();
         let chrome = Chrome::remembering(&stored, store.as_ref());
+        let (arrange, arranging) = rail_arrange::Arrange::new(
+            stored.server_groups.clone(),
+            stored.server_order.clone(),
+            cx,
+        );
+        subscriptions.extend(arranging);
         settings::apply_kept(&stored, engine.as_ref(), cx);
         let mut shell = Self {
             snapshot: Snapshot::disconnected(),
@@ -931,6 +945,7 @@ impl Shell {
             livery: crate::livery::Landing::default(),
             selected_identity: None,
             server_search,
+            arrange,
             secrets: connect::Secrets::new(password, cx),
             editor: None,
             notice: None,
@@ -2491,6 +2506,8 @@ impl Shell {
             auto_connect: name(&self.chrome.auto_connect),
             friends: self.panels.friends.kept.clone(),
             hide_empty: self.chrome.hide_empty,
+            server_groups: self.arrange.groups.clone(),
+            server_order: self.arrange.order.clone(),
             hide_offline: !self.panels.members.show_offline,
             privacy: self.panels.settings.privacy,
             sounds: self.panels.settings.sounds.clone(),

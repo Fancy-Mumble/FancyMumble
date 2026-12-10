@@ -73,6 +73,8 @@ pub(super) enum Command {
     Record(bool),
     /// Mark the saved server at this address a favourite, or not.
     Favourite(SharedString, bool),
+    /// Change how the rail's servers are grouped.
+    Rail(super::rail_arrange::Change),
     /// Choose a channel to move somebody, or everybody somewhere, into.
     MoveTo(super::mover::Moved),
     /// Open the form a channel is made in, for one inside this channel.
@@ -1225,6 +1227,7 @@ impl Shell {
             Command::Admin(listing) => self.open_admin(listing, cx),
             Command::Friend(session, keep) => self.set_friend(session, keep, cx),
             Command::Favourite(key, favorite) => self.set_favourite(&key, favorite, cx),
+            Command::Rail(change) => self.change_rail(change, window, cx),
             Command::MoveTo(moved) => self.ask_where_to_move(moved, window, cx),
             Command::NewChannel(parent) => self.open_channel_form(parent, window, cx),
             Command::Switch(session) => {

@@ -101,6 +101,12 @@ pub(crate) struct Settings {
     /// Whether channels with nobody in them are left out of the column.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hide_empty: bool,
+    /// The group each saved server is in on the rail, by `host:port`.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub server_groups: std::collections::BTreeMap<String, String>,
+    /// The order the user dragged the rail's servers into, by `host:port`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub server_order: Vec<String>,
     /// Whether the member list leaves out the registered people who are
     /// not on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -595,6 +601,8 @@ mod tests {
             whisper_key: Some("f10".to_owned()),
             auto_connect: None,
             hide_empty: true,
+            server_groups: [("magical.rocks:64738".to_owned(), "Friends".to_owned())].into(),
+            server_order: vec!["magical.rocks:64738".to_owned()],
             hide_offline: true,
             sounds: serde_json::from_str(r#"{"masterEnabled":true}"#).expect("sounds"),
             privacy: Privacy {
