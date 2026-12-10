@@ -26,6 +26,7 @@ pub mod onboarding;
 pub mod plugins;
 pub mod server_admin;
 pub mod file_admin;
+pub mod audit;
 pub mod voice;
 pub mod whisper;
 pub mod audio;
@@ -334,6 +335,12 @@ pub enum EngineEvent {
     PluginAdminList(server_admin::AdminPlugins),
     /// How a request about one of the server's plugins went.
     PluginAdminAck(server_admin::PluginAck),
+    /// A page of the audit log, in answer to [`EngineHandle::query_audit`].
+    AuditPage(audit::AuditPage),
+    /// A new entry of the audit log, for a live tail.
+    AuditEntry(audit::AuditEntry),
+    /// What the server says of its audit log changed.
+    AuditConfig(audit::AuditFacts),
 }
 
 /// What a server says of itself once connected.
@@ -1493,6 +1500,9 @@ impl EngineEvent {
             CoreEvent::PluginRegistry(_) => Self::PluginsChanged,
             CoreEvent::PluginAdminList(list) => Self::PluginAdminList(list.into()),
             CoreEvent::PluginAdminAck(ack) => Self::PluginAdminAck(ack.into()),
+            CoreEvent::AuditResponse(page) => Self::AuditPage(page.into()),
+            CoreEvent::AuditEvent(entry) => Self::AuditEntry(entry.into()),
+            CoreEvent::AuditConfig(config) => Self::AuditConfig((&config).into()),
             _ => return None,
         })
     }

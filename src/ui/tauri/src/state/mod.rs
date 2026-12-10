@@ -36,9 +36,12 @@ pub use file_server::{
 };
 mod handler;
 pub(crate) mod host;
+pub(crate) use handler::audit::AuditResponsePayload;
+pub(crate) use handler::files::ManagedFiles;
+#[cfg(test)]
+pub(crate) use handler::files::RefusedRequest;
 pub(crate) use handler::link_preview::LinkEmbed;
 pub(crate) use handler::gifs::{GifPagePayload, GifRefusedPayload, GifSupportPayload};
-pub(crate) use handler::files::{ManagedFiles, RefusedRequest};
 pub(crate) use handler::plugin_admin::{
     PluginAdminAckPayload, PluginAdminEntryPayload, PluginAdminListPayload,
 };

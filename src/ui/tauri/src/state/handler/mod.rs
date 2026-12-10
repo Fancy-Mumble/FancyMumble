@@ -6,7 +6,7 @@
 
 mod account;
 mod acl;
-pub(super) mod audit;
+pub(crate) mod audit;
 mod ban_list;
 mod channel_remove;
 mod channel_state;
