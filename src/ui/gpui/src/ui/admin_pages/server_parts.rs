@@ -1,6 +1,6 @@
 //! Small parts the pages that look after the server itself share: a word
-//! edged in its colour beside a name, what a list says while empty, with
-//! its picture, and the body of a page that scrolls under its title.
+//! edged in its colour beside a name, pills, what a list says while empty,
+//! with its picture, and the body of a page that scrolls under its title.
 
 use gpui::{
     AnyElement, Div, ElementId, Hsla, IntoElement, ParentElement, SharedString, Styled, div,
@@ -24,6 +24,34 @@ pub(super) fn badge(label: SharedString, color: Hsla, theme: &Theme) -> Div {
         .text_color(color)
         .border_1()
         .border_color(color)
+        .child(label)
+}
+
+/// A word on a soft ground: a capability, a tag.
+pub(super) fn pill(label: impl Into<SharedString>, size: f32, theme: &Theme) -> Div {
+    let roomy = size > 10.0;
+    div()
+        .flex_none()
+        .px(px(if roomy { 8.0 } else { 7.0 }))
+        .py(px(if roomy { 3.0 } else { 2.0 }))
+        .rounded(theme.skin.radius_pill)
+        .text_size(px(size))
+        .bg(theme.c.card2)
+        .text_color(theme.c.muted)
+        .child(label.into())
+}
+
+/// The accent's pill: "Official".
+pub(super) fn accent_pill(label: SharedString, size: f32, theme: &Theme) -> Div {
+    div()
+        .flex_none()
+        .px(px(if size > 10.0 { 7.0 } else { 6.0 }))
+        .py(px(1.0))
+        .rounded(theme.skin.radius_pill)
+        .text_size(px(size))
+        .font_weight(EMPHASIS)
+        .text_color(theme.c.accent)
+        .bg(theme.c.accent_soft)
         .child(label)
 }
 

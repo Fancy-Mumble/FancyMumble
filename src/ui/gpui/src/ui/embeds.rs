@@ -94,6 +94,12 @@ impl Embeds {
         }
     }
 
+    /// What fetches from the web: for whatever else asks the web on the
+    /// reader's behalf, and fetches through a test's table in a test.
+    pub(super) fn fetcher(&self) -> Arc<dyn Fetch> {
+        Arc::clone(&self.fetch)
+    }
+
     /// Playing videos through `screens` rather than this system's.
     #[cfg(test)]
     pub(super) fn playing_with(mut self, screens: Rc<dyn Screens>) -> Self {

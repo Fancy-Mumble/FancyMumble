@@ -15,6 +15,9 @@ mod acl_rules;
 mod acl_view;
 mod bans;
 mod bans_view;
+mod market;
+mod market_detail_view;
+mod market_view;
 mod plugins;
 mod plugins_view;
 mod role_display;
@@ -38,6 +41,10 @@ use crate::theme::Theme;
 use crate::words::t;
 
 #[cfg(test)]
+pub(super) use market::{
+    SEARCH_SETTLES as MARKET_SEARCH_SETTLES, incompatible_words as market_incompatible_words,
+};
+#[cfg(test)]
 pub(super) use plugins::LOAD_TIMEOUT as PLUGINS_LOAD_TIMEOUT;
 pub(super) use users::Act;
 
@@ -52,15 +59,17 @@ pub(super) enum AdminPage {
     Bans,
     Acl,
     ServerPlugins,
+    Marketplace,
 }
 
 impl AdminPage {
-    pub(super) const ALL: [Self; 5] = [
+    pub(super) const ALL: [Self; 6] = [
         Self::Users,
         Self::Roles,
         Self::Bans,
         Self::Acl,
         Self::ServerPlugins,
+        Self::Marketplace,
     ];
 
     /// What the web UI calls it (`AdminPageId`); its entry in the column
@@ -72,6 +81,7 @@ impl AdminPage {
             Self::Bans => "bans",
             Self::Acl => "acl",
             Self::ServerPlugins => "serverPlugins",
+            Self::Marketplace => "marketplace",
         }
     }
 
@@ -88,6 +98,7 @@ impl AdminPage {
             Self::Bans => t!("Ban List"),
             Self::Acl => t!("Channels / ACL"),
             Self::ServerPlugins => t!("Server Plugins"),
+            Self::Marketplace => t!("Marketplace"),
         }
     }
 
@@ -112,7 +123,7 @@ impl AdminPage {
                 .any(|channel| channel.rights.has(Right::WRITE)),
             // Server-admin rights are Write at the root, the gate the
             // server puts before every one of these.
-            Self::ServerPlugins => root.has(Right::WRITE),
+            Self::ServerPlugins | Self::Marketplace => root.has(Right::WRITE),
         }
     }
 }
@@ -125,6 +136,7 @@ pub(super) struct Open {
     bans: Option<bans::Bans>,
     acl: Option<acl_page::AclPage>,
     plugins: Option<plugins::Plugins>,
+    market: Option<market::Market>,
 }
 
 impl Shell {
@@ -144,6 +156,7 @@ impl Shell {
             bans: None,
             acl: None,
             plugins: None,
+            market: None,
         });
         match page {
             AdminPage::Users => self.open_users(cx),
@@ -151,6 +164,7 @@ impl Shell {
             AdminPage::Bans => self.open_bans(),
             AdminPage::Acl => self.open_acl_page(None, cx),
             AdminPage::ServerPlugins => self.open_server_plugins(cx),
+            AdminPage::Marketplace => self.open_market(cx),
         }
         cx.notify();
     }
@@ -181,7 +195,8 @@ impl Shell {
             || open.bans.as_mut().is_some_and(bans::Bans::dismiss)
             || open.roles.as_mut().is_some_and(roles_page::RolesPage::dismiss)
             || open.acl.as_mut().is_some_and(acl_page::AclPage::dismiss)
-            || open.plugins.as_mut().is_some_and(plugins::Plugins::dismiss);
+            || open.plugins.as_mut().is_some_and(plugins::Plugins::dismiss)
+            || open.market.as_mut().is_some_and(market::Market::dismiss);
         if dismissed {
             cx.notify();
         }
@@ -211,15 +226,19 @@ impl Shell {
     }
 
     /// The server said something of looking after it: for the pages that
-    /// show its plugins.
+    /// show its plugins, and the marketplace's.
     pub(super) fn admin_news(&mut self, news: AdminNews, cx: &mut Context<Self>) {
         match news {
             AdminNews::Plugins(list) => {
+                self.market_took_installed(&list, cx);
                 if let Some(page) = self.plugins_page_mut() {
                     page.take(list);
                 }
             }
             AdminNews::PluginAck(ack) => {
+                if self.market_acked(&ack) {
+                    return cx.notify();
+                }
                 if self.plugins_page_mut().is_some_and(|page| page.acked(&ack)) {
                     self.refresh_plugins(cx);
                 }
@@ -261,6 +280,13 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> O
         AdminPage::ServerPlugins => plugins_view::render(
             open.plugins.as_ref()?,
             shell.plugin_admin_supported(),
+            theme,
+            cx,
+        ),
+        AdminPage::Marketplace => market_view::render(
+            open.market.as_ref()?,
+            shell.plugin_admin_supported(),
+            shell.panels.settings.user_mode.developer(),
             theme,
             cx,
         ),

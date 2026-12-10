@@ -88,6 +88,8 @@ mod tests_dock;
 #[cfg(test)]
 mod tests_admin_pages;
 #[cfg(test)]
+mod tests_admin_market;
+#[cfg(test)]
 mod tests_admin_server;
 #[cfg(test)]
 mod tests_settings;
