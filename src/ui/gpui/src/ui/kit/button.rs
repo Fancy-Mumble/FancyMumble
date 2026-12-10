@@ -475,6 +475,15 @@ impl Button {
         self
     }
 
+    /// An id made at run time, where many of it are drawn side by side: a
+    /// button on each row of a list. The tests call it by it as well.
+    pub(crate) fn keyed(mut self, id: impl Into<SharedString>) -> Self {
+        let id = id.into();
+        self.id = ElementId::Name(id.clone());
+        self.selector = id;
+        self
+    }
+
     /// Off while `disabled`: drawn as the web UI's disabled button (a grey
     /// fill or edge, grey words), no stop for the keyboard, and a click
     /// does nothing.
