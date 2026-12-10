@@ -4,8 +4,7 @@
 //! roles page.
 
 use crate::engine::{
-    OnboardingAnswer, OnboardingConfig, OnboardingQuestion, OnboardingResponse,
-    OnboardingSelection,
+    OnboardingAnswer, OnboardingConfig, OnboardingQuestion, OnboardingResponse, OnboardingSelection,
 };
 
 /// The revision of the demo's questions.

@@ -75,7 +75,7 @@ pub(super) fn prose(rich: &Rich, setting: Setting<'_>) -> Option<AnyElement> {
 }
 
 /// One piece of text, with its links live and what it hides hidden.
-fn piece(text: &Rich, id: Name, setting: Setting<'_>) -> Option<gpui::InteractiveText> {
+fn piece(text: &Rich, id: Name, setting: Setting<'_>) -> Option<gpui::Stateful<gpui::Div>> {
     words_as(
         id,
         text,

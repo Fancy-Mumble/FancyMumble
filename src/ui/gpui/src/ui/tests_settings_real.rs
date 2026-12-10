@@ -259,7 +259,8 @@ fn the_actions_stand_under_every_message_when_asked_and_stay_asked(cx: &mut Test
         // The pointer, left where the settings' button was, off the
         // conversation: the view under it now is taken as hovered.
         cx.simulate_mouse_move(point(px(1.0), px(1.0)), None, Modifiers::none());
-        cx.executor().advance_clock(std::time::Duration::from_secs(2));
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(2));
         cx.run_until_parked();
         let (_, index) = theirs(&shell, cx);
         // Not pointed at, and there.

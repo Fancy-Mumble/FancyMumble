@@ -456,6 +456,12 @@ still gets that family.
     cd src/ui/gpui
     cargo run
 
+Or, as `cargo tauri dev` does for the web client, rebuild and restart on
+every change (`-Demo` for the demo engine, `-DataDir` for a throwaway data
+directory; any `FANCY_GPUI_*` variable set beforehand reaches each restart):
+
+    .\scripts\gpui-dev.ps1 -Demo
+
 The package is excluded from the workspace and keeps its own `Cargo.lock`,
 so GPUI's dependencies and Tauri's cannot move each other's versions.
 

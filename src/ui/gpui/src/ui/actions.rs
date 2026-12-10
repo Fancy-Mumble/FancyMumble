@@ -14,8 +14,9 @@ use gpui::{
 
 use super::Shell;
 use super::kit::{Divider, keyed_tip};
-use super::menu::Item;
+use super::menu::{Command, Item};
 use super::widgets::icon;
+use crate::engine::Action;
 use crate::theme::Theme;
 
 /// How long the pill outlives the pointer leaving its message: the time it
@@ -79,15 +80,22 @@ impl Act {
             Self::Reply => named(&["Reply"]),
             Self::Edit => named(&["Edit"]),
             Self::Copy => named(&["Copy text"]),
-            Self::Pin => named(&["Pin", "Unpin"]),
-            Self::Delete => named(&["Delete"]),
+            // By what they do: their names are the web UI's, and change.
+            Self::Pin => items
+                .iter()
+                .find(|item| matches!(item.command, Command::Do(Action::Pin { .. }))),
+            Self::Delete => items
+                .iter()
+                .find(|item| matches!(item.command, Command::Do(Action::DeleteMessage { .. }))),
             Self::More => None,
         }
     }
 
     /// Its icon and what it says when rested on, for the entry it stands for.
     fn face(self, entry: Option<&Item>) -> (&'static str, &'static str) {
-        let unpins = entry.is_some_and(|item| item.name.as_ref() == "Unpin");
+        let unpins = entry.is_some_and(|item| {
+            matches!(item.command, Command::Do(Action::Pin { pinned: false, .. }))
+        });
         match self {
             Self::React => ("smile-plus", "Add reaction"),
             Self::Reply => ("reply", "Reply"),
@@ -191,7 +199,10 @@ impl Shell {
         if self.pointed.pill.message != Some(index) || busy || pinned {
             return None;
         }
-        let pill = self.pill(index, theme, cx)?.h(px(HEIGHT)).shadow(theme.c.shadow.cast());
+        let pill = self
+            .pill(index, theme, cx)?
+            .h(px(HEIGHT))
+            .shadow(theme.c.shadow.cast());
         // The gap under the pill is part of what the pointer may cross
         // without the pill going: it is the pill's to watch.
         let hung = div()

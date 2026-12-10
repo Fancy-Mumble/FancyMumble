@@ -55,8 +55,7 @@ fn load_when_used() {
 fn embed_icon() -> Result<(), Box<dyn Error>> {
     use std::path::PathBuf;
 
-    let icon = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR")?)
-        .join("../tauri/icons/icon.ico");
+    let icon = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR")?).join("../tauri/icons/icon.ico");
     println!("cargo:rerun-if-changed={}", icon.display());
     // A backslash starts an escape in a resource script's string.
     let icon = icon.display().to_string().replace('\\', "/");

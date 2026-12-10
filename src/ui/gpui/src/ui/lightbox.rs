@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnimationExt as _, Context, IntoElement, MouseButton, ParentElement, SharedString, Styled, Window, div,
-    prelude::*, px,
+    AnimationExt as _, Context, IntoElement, MouseButton, ParentElement, SharedString, Styled,
+    Window, div, prelude::*, px,
 };
 
 use super::Shell;
@@ -352,7 +352,10 @@ pub(super) fn render(
                     return;
                 }
                 let at = (f32::from(event.position.x), f32::from(event.position.y));
-                let natural = shell.lightbox.as_ref().and_then(|open| shell.natural_of(open));
+                let natural = shell
+                    .lightbox
+                    .as_ref()
+                    .and_then(|open| shell.natural_of(open));
                 let placed = placed(natural, window);
                 shell.look(
                     |view| match placed {
@@ -368,7 +371,9 @@ pub(super) fn render(
         .child(stage(
             picture,
             shell.natural_of(picture),
-            shell.large_file().is_some_and(super::lightbox_file::LargeFile::waiting),
+            shell
+                .large_file()
+                .is_some_and(super::lightbox_file::LargeFile::waiting),
             view,
             window,
             cx,

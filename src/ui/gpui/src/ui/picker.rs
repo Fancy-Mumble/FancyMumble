@@ -44,7 +44,11 @@ pub(super) fn body(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> gpu
                 .justify_between()
                 .px(px(8.0))
                 .py(px(6.0))
-                .child(div().font_weight(EMPHASIS).child(label(&t!("Theme"), theme)))
+                .child(
+                    div()
+                        .font_weight(EMPHASIS)
+                        .child(label(&t!("Theme"), theme)),
+                )
                 .child(mode_switch(chosen, theme, cx)),
         )
         .children(entries.into_iter().map(|entry| theme_row(entry, theme, cx)))

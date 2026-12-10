@@ -26,7 +26,11 @@
   "Out of stock": "Nicht verfügbar",
   "Pre-order": "Vorbestellung",
   "Preparing": "Wird vorbereitet",
+  "The files are still being prepared.": "Die Dateien werden noch vorbereitet.",
   "{{value}} shops": "{{value}} Shops",
   "{{value}} shipping": "Versand: {{value}}",
-  "★ {{value}}": "★ {{value}}"
+  "★ {{value}}": "★ {{value}}",
+  "Preparing the picture…": "Bild wird vorbereitet…",
+  "Mumble image": "Mumble-Bild",
+  "In the message, as any Mumble client shows it": "In der Nachricht, wie jeder Mumble-Client es zeigt"
 }

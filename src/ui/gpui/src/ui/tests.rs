@@ -12,7 +12,9 @@ use crate::engine::{Action, Connection, Conversation, Engine, Voice};
 use crate::theme::{ActiveTheme, Catalog, DEFAULT_THEME, Mode};
 
 /// A shell on a fresh demo server, in the default theme.
-pub(super) fn shell(cx: &mut TestAppContext) -> (Entity<Shell>, Arc<DemoEngine>, &mut VisualTestContext) {
+pub(super) fn shell(
+    cx: &mut TestAppContext,
+) -> (Entity<Shell>, Arc<DemoEngine>, &mut VisualTestContext) {
     shell_on(DemoEngine::new(), cx)
 }
 
@@ -891,7 +893,10 @@ fn the_device_panel_lists_devices_and_takes_a_choice(cx: &mut TestAppContext) {
     // The panel scrolls, and this row reaches past its foot: pressed where
     // it is seen.
     let row = cx.debug_bounds("output-USB Headset").expect("the row");
-    cx.simulate_click(gpui::point(row.center().x, row.top() + gpui::px(4.0)), Modifiers::none());
+    cx.simulate_click(
+        gpui::point(row.center().x, row.top() + gpui::px(4.0)),
+        Modifiers::none(),
+    );
     cx.run_until_parked();
     assert_eq!(
         engine.chosen_devices().output.as_ref().map(AsRef::as_ref),
@@ -1101,7 +1106,7 @@ fn a_channel_whose_history_is_sealed_says_which_way_on_its_row(cx: &mut TestAppC
 fn somebody_is_moved_to_a_channel_chosen_from_the_tree(cx: &mut TestAppContext) {
     let (shell, engine, cx) = shell(cx);
     right_click(cx, "user-3");
-    click(cx, "menu-Move to…");
+    click(cx, "menu-Move to channel…");
     shell.read_with(cx, |shell, _| assert!(shell.panels.mover.is_some()));
     // Where she is now is not somewhere to move her to.
     assert!(cx.debug_bounds("move-to-1").is_none());
@@ -1137,7 +1142,7 @@ fn an_account_is_given_only_once_that_was_said_to_be_meant(cx: &mut TestAppConte
     let (shell, engine, cx) = shell(cx);
     // Scout has no account here yet.
     right_click(cx, "user-4");
-    click(cx, "menu-Register…");
+    click(cx, "menu-Register on server…");
     assert!(engine.actions().is_empty(), "asked first");
     shell.read_with(cx, |shell, _| assert!(shell.prompt.is_some()));
     click(cx, "prompt-ok");
@@ -1178,7 +1183,7 @@ fn kicking_asks_for_a_reason_first(cx: &mut TestAppContext) {
 fn a_channels_menu_creates_renames_and_deletes(cx: &mut TestAppContext) {
     let (shell, engine, cx) = shell(cx);
     right_click(cx, "channel-1");
-    click(cx, "menu-New channel inside…");
+    click(cx, "menu-New channel here");
     // No name is no channel: the form stays.
     click(cx, "channel-create");
     shell.read_with(cx, |shell, _| assert!(shell.panels.channel_form.is_some()));
@@ -1205,7 +1210,7 @@ fn a_channels_menu_creates_renames_and_deletes(cx: &mut TestAppContext) {
     );
 
     right_click(cx, "channel-3");
-    click(cx, "menu-Delete…");
+    click(cx, "menu-Delete channel");
     assert!(
         engine.snapshot().channels.iter().any(|c| c.id == 3),
         "not before the yes"
@@ -1273,7 +1278,7 @@ fn a_room_behind_a_password_shows_its_lock_and_asks_before_it_is_joined(cx: &mut
     // A plain join would be refused without a word: it asks instead.
     right_click(cx, "channel-2");
     assert!(cx.debug_bounds("menu-Join with a password…").is_none());
-    click(cx, "menu-Join");
+    click(cx, "menu-Join channel");
     assert_eq!(engine.snapshot().current_channel, Some(1), "not yet");
     shell.read_with(cx, |shell, _| assert!(shell.prompt.is_some()));
     cx.simulate_keystrokes("s 3 enter");
@@ -1286,7 +1291,7 @@ fn a_room_behind_a_password_shows_its_lock_and_asks_before_it_is_joined(cx: &mut
     );
     // What it is, is in its sheet.
     right_click(cx, "channel-2");
-    click(cx, "menu-About this channel");
+    click(cx, "menu-Channel info");
     assert!(cx.debug_bounds("channel-sheet").is_some());
     assert!(cx.debug_bounds("channel-kind").is_some());
     shell.read_with(cx, |shell, _| {
@@ -1329,9 +1334,9 @@ fn the_header_joins_to_talk_and_somebody_without_rights_is_offered_no_moderation
         cx.notify();
     });
     right_click(cx, "channel-3");
-    assert!(cx.debug_bounds("menu-Open").is_some());
+    assert!(cx.debug_bounds("menu-Open text chat").is_some());
     assert!(cx.debug_bounds("menu-Rename…").is_none());
-    assert!(cx.debug_bounds("menu-Delete…").is_none());
+    assert!(cx.debug_bounds("menu-Delete channel").is_none());
 }
 
 #[gpui::test]
@@ -1506,7 +1511,13 @@ fn a_message_takes_a_reaction_from_its_menu_and_gives_it_back_at_its_chip(cx: &m
         let names: Vec<_> = menu.items.iter().map(|item| item.name.as_ref()).collect();
         assert_eq!(
             names,
-            ["Reply", "Copy text", "Pin", "Select…", "Delete"],
+            [
+                "Reply",
+                "Pin to channel",
+                "Copy text",
+                "Select messages…",
+                "Delete message"
+            ],
             "not the local user's to edit; theirs to delete, as a moderator"
         );
         assert_eq!(
@@ -1560,6 +1571,83 @@ fn a_quote_code_a_heading_and_a_list_are_each_set_apart(cx: &mut TestAppContext)
     assert!(code.bottom() <= item.top());
     // Code is one line however long: it scrolls, it does not wrap.
     assert!(code.size.height < gpui::px(40.0), "{:?}", code.size);
+}
+
+/// Words of a message can be picked out with the pointer and copied: a
+/// drag picks from where it started, three presses the whole text, and
+/// `Ctrl+C` or the message's menu copies what is picked.
+#[gpui::test]
+fn words_of_a_message_are_picked_with_the_pointer_and_copied(cx: &mut TestAppContext) {
+    let (_shell, engine, cx) = shell(cx);
+    engine.say_as(
+        3,
+        "Rin",
+        Conversation::Channel(1),
+        "<blockquote>not before noon</blockquote>",
+    );
+    cx.run_until_parked();
+    let quote = cx.debug_bounds("prose-quote").expect("the quote");
+    let at = |x: f32| gpui::point(quote.left() + gpui::px(x), quote.center().y);
+    let press = |cx: &mut VisualTestContext, position, click_count| {
+        cx.simulate_event(gpui::MouseDownEvent {
+            position,
+            modifiers: Modifiers::none(),
+            button: gpui::MouseButton::Left,
+            click_count,
+            first_mouse: false,
+        });
+    };
+    let lift = |cx: &mut VisualTestContext, position, click_count| {
+        cx.simulate_event(gpui::MouseUpEvent {
+            position,
+            modifiers: Modifiers::none(),
+            button: gpui::MouseButton::Left,
+            click_count,
+        });
+    };
+
+    // Dragged from the start of the words to past their end, and on out
+    // of the text altogether: all of it.
+    press(cx, at(14.0), 1);
+    cx.simulate_event(gpui::MouseMoveEvent {
+        position: gpui::point(quote.right() + gpui::px(200.0), quote.center().y),
+        pressed_button: Some(gpui::MouseButton::Left),
+        modifiers: Modifiers::none(),
+    });
+    lift(cx, quote.center(), 1);
+    cx.run_until_parked();
+    cx.simulate_keystrokes("ctrl-c");
+    let copied = cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some("not before noon"));
+
+    // A press elsewhere lets go of it: nothing is copied then.
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("before".to_owned()));
+    press(
+        cx,
+        gpui::point(quote.left(), quote.top() - gpui::px(80.0)),
+        1,
+    );
+    cx.run_until_parked();
+    cx.simulate_keystrokes("ctrl-c");
+    let kept = cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(kept.as_deref(), Some("before"));
+
+    // Two presses take the word under the pointer.
+    let middle = quote.center();
+    for count in [1, 2] {
+        press(cx, middle, count);
+        lift(cx, middle, count);
+    }
+    cx.run_until_parked();
+    cx.simulate_keystrokes("ctrl-c");
+    let word = cx
+        .read_from_clipboard()
+        .and_then(|item| item.text())
+        .unwrap_or_default();
+    assert!(
+        ["not", "before", "noon"].contains(&word.as_str()),
+        "a whole word: {word:?}"
+    );
 }
 
 #[gpui::test]
@@ -1716,7 +1804,7 @@ fn an_own_message_is_edited_in_the_composer_and_deleted_from_its_menu(cx: &mut T
     );
 
     right_click(cx, "message-0");
-    click(cx, "menu-Delete");
+    click(cx, "menu-Delete message");
     shell.read_with(cx, |shell, _| {
         assert_eq!(shell.messages.len(), 4);
         assert!(!shell.messages[0].own);
@@ -1759,7 +1847,7 @@ fn a_pinned_message_is_marked_and_listed_under_the_headers_pin(cx: &mut TestAppC
     let (shell, engine, cx) = shell(cx);
     assert!(cx.debug_bounds("pin-count").is_none(), "nothing pinned yet");
     right_click(cx, "message-2");
-    click(cx, "menu-Pin");
+    click(cx, "menu-Pin to channel");
     assert!(matches!(
         engine.actions().last(),
         Some(Action::Pin { pinned: true, .. })
@@ -1805,7 +1893,7 @@ fn a_pinned_message_is_marked_and_listed_under_the_headers_pin(cx: &mut TestAppC
 fn a_channel_is_listened_to_from_its_menu(cx: &mut TestAppContext) {
     let (shell, engine, cx) = shell(cx);
     right_click(cx, "channel-2");
-    click(cx, "menu-Listen without joining");
+    click(cx, "menu-Listen in");
     assert_eq!(
         engine.actions().last(),
         Some(&Action::ToggleListen { channel: 2 })
@@ -1834,7 +1922,7 @@ fn a_servers_tile_says_what_the_server_is_and_leaves_it(cx: &mut TestAppContext)
     assert!(cx.debug_bounds("info-facts").is_some());
     click(cx, "info-close");
     right_click(cx, "session-magical.rocks");
-    click(cx, "menu-Disconnect");
+    click(cx, "menu-Disconnect from this server");
     assert_eq!(engine.snapshot().connection, Connection::Disconnected);
 }
 
@@ -1988,7 +2076,7 @@ fn a_link_drawn_for_the_first_time_is_looked_behind_and_gets_a_card(cx: &mut Tes
     // The first thing to change on the server does not start the
     // conversation over: what was found behind the link is still held.
     right_click(cx, "message-4");
-    click(cx, "menu-Pin");
+    click(cx, "menu-Pin to channel");
     cx.run_until_parked();
     shell.read_with(cx, |shell, _| {
         assert!(shell.previews.contains_key("https://example.org/walk"));
@@ -2758,9 +2846,12 @@ fn a_friend_is_kept_from_their_menu_and_found_in_the_list(cx: &mut TestAppContex
     let (shell, _engine, cx) = shell(cx);
     click(cx, "friends");
     assert!(cx.debug_bounds("friends-none").is_some());
+    // The column keeps the user's own dock and a search, as the channels do.
+    assert!(cx.debug_bounds("own-dock").is_some());
+    assert!(cx.debug_bounds("friends-search").is_some());
     click(cx, "friends-close");
     right_click(cx, "user-3");
-    click(cx, "menu-Add to friends");
+    click(cx, "menu-Add friend");
     shell.read_with(cx, |shell, _| {
         assert!(shell.is_friend("h3"));
         let kept = &shell.panels.friends.kept;
@@ -2771,18 +2862,87 @@ fn a_friend_is_kept_from_their_menu_and_found_in_the_list(cx: &mut TestAppContex
     });
     // Their menu now offers the way back out.
     right_click(cx, "user-3");
-    assert!(cx.debug_bounds("menu-Remove from friends").is_some());
+    assert!(cx.debug_bounds("menu-Remove friend").is_some());
     click(cx, "menu-backdrop");
-    // In the list they are here: a click opens the conversation with them.
+    // In the list they are here: a click opens the conversation with them,
+    // beside the list.
     click(cx, "friends");
     click(cx, "friend-0");
     shell.read_with(cx, |shell, _| {
-        assert!(!shell.panels.friends.open);
+        assert!(shell.panels.friends.open);
         assert_eq!(shell.open, Some(Conversation::Direct(3)));
     });
     click(cx, "friends");
     click(cx, "friend-remove-0");
     shell.read_with(cx, |shell, _| assert!(!shell.is_friend("h3")));
+}
+
+/// Closing Friends goes back to what was being read before it opened.
+#[gpui::test]
+fn closing_friends_goes_back_to_the_conversation_before_it(cx: &mut TestAppContext) {
+    let (shell, _engine, cx) = shell(cx);
+    let before = shell.read_with(cx, |shell, _| shell.open);
+    assert_eq!(before, Some(Conversation::Channel(1)));
+    shell.update(cx, |shell, cx| shell.open_friend_chat(3, cx));
+    cx.run_until_parked();
+    shell.read_with(cx, |shell, _| {
+        assert!(shell.panels.friends.open);
+        assert_eq!(shell.open, Some(Conversation::Direct(3)));
+    });
+    click(cx, "friends-close");
+    shell.read_with(cx, |shell, _| {
+        assert!(!shell.panels.friends.open);
+        assert_eq!(shell.open, before, "back in the lounge");
+    });
+    // Escape too, and with nothing changed while it was open.
+    click(cx, "friends");
+    cx.simulate_keystrokes("escape");
+    shell.read_with(cx, |shell, _| {
+        assert!(!shell.panels.friends.open);
+        assert_eq!(shell.open, before);
+    });
+}
+
+/// A double click on somebody goes to Friends, with the conversation with
+/// them open beside the list, whether they are kept or not.
+#[gpui::test]
+fn a_double_click_on_a_user_opens_friends_with_their_conversation(cx: &mut TestAppContext) {
+    let (shell, _engine, cx) = shell(cx);
+    let at = cx.debug_bounds("user-3").expect("Rin's row").center();
+    for click_count in [1, 2] {
+        cx.simulate_event(gpui::MouseDownEvent {
+            position: at,
+            modifiers: Modifiers::none(),
+            button: gpui::MouseButton::Left,
+            click_count,
+            first_mouse: false,
+        });
+        cx.simulate_event(gpui::MouseUpEvent {
+            position: at,
+            modifiers: Modifiers::none(),
+            button: gpui::MouseButton::Left,
+            click_count,
+        });
+        // Drawn between the two, as on screen: the first click's card
+        // opens under the pointer and takes the second press.
+        cx.run_until_parked();
+        if click_count == 1 {
+            shell.read_with(cx, |shell, _| assert!(shell.info.is_some()));
+        }
+    }
+    shell.read_with(cx, |shell, _| {
+        assert!(shell.panels.friends.open);
+        assert_eq!(shell.open, Some(Conversation::Direct(3)));
+        // Not also their card, from the first click of the two.
+        assert!(shell.info.is_none());
+    });
+    // The list stands in the channel column's place and names them.
+    assert!(cx.debug_bounds("friends-column").is_some());
+    assert!(cx.debug_bounds("messaged-3").is_some());
+    assert!(cx.debug_bounds("user-3").is_none());
+    // Back out, to the channels.
+    click(cx, "friends-close");
+    assert!(cx.debug_bounds("user-3").is_some());
 }
 
 #[gpui::test]
@@ -2830,7 +2990,7 @@ fn a_channel_is_made_in_one_form_with_its_options_together(cx: &mut TestAppConte
     use crate::engine::Kept;
     let (shell, engine, cx) = shell(cx);
     right_click(cx, "channel-1");
-    click(cx, "menu-New channel inside…");
+    click(cx, "menu-New channel here");
     // Nothing entered is not a channel: said, and nothing asked for.
     click(cx, "channel-create");
     shell.read_with(cx, |shell, _| assert!(shell.panels.channel_form.is_some()));
@@ -2866,7 +3026,7 @@ fn a_channel_is_made_in_one_form_with_its_options_together(cx: &mut TestAppConte
     });
     // Escape puts the form away.
     right_click(cx, "channel-1");
-    click(cx, "menu-New channel inside…");
+    click(cx, "menu-New channel here");
     shell.update(cx, Shell::dismiss);
     shell.read_with(cx, |shell, _| assert!(shell.panels.channel_form.is_none()));
 }
@@ -2875,7 +3035,7 @@ fn a_channel_is_made_in_one_form_with_its_options_together(cx: &mut TestAppConte
 fn a_channel_sealed_the_signal_way_is_made_from_a_channels_menu(cx: &mut TestAppContext) {
     let (shell, engine, cx) = shell(cx);
     right_click(cx, "channel-1");
-    click(cx, "menu-New channel inside…");
+    click(cx, "menu-New channel here");
     cx.simulate_keystrokes("v a u l t");
     // The last way of keeping what is said: offered where it can be done.
     click(cx, "channel-kept-3");
@@ -2900,7 +3060,7 @@ fn a_moderator_empties_a_channel_of_one_persons_messages_or_of_all(cx: &mut Test
     let (shell, engine, cx) = shell(cx);
     // The lounge keeps its messages; Rin said one of the five.
     right_click(cx, "user-3");
-    click(cx, "menu-Delete their messages here…");
+    click(cx, "menu-Delete their messages…");
     click(cx, "prompt-ok");
     assert!(matches!(
         engine.actions().last(),
@@ -2919,7 +3079,7 @@ fn a_moderator_empties_a_channel_of_one_persons_messages_or_of_all(cx: &mut Test
         );
     });
     right_click(cx, "channel-1");
-    click(cx, "menu-Delete all messages…");
+    click(cx, "menu-Purge chat history");
     click(cx, "prompt-ok");
     shell.read_with(cx, |shell, _| assert!(shell.messages.is_empty()));
     // A channel that keeps nothing has nothing to delete.
@@ -2930,7 +3090,7 @@ fn a_moderator_empties_a_channel_of_one_persons_messages_or_of_all(cx: &mut Test
             offered
                 .items
                 .iter()
-                .all(|item| item.name.as_ref() != "Delete all messages…")
+                .all(|item| item.name.as_ref() != "Purge chat history")
         );
     });
 }
@@ -2948,7 +3108,7 @@ fn everyone_is_moved_along_and_a_channel_is_made_to_last_a_visit(cx: &mut TestAp
         assert!(shell.snapshot.users.iter().all(|user| user.channel == 2));
     });
     right_click(cx, "channel-2");
-    click(cx, "menu-New channel inside…");
+    click(cx, "menu-New channel here");
     cx.simulate_keystrokes("h u d d l e");
     click(cx, "channel-temporary");
     click(cx, "channel-create");
@@ -3213,7 +3373,7 @@ fn a_conversation_nobody_has_said_anything_in_says_so(cx: &mut TestAppContext) {
 fn several_messages_are_picked_and_deleted_together(cx: &mut TestAppContext) {
     let (shell, engine, cx) = shell(cx);
     right_click(cx, "message-1");
-    click(cx, "menu-Select…");
+    click(cx, "menu-Select messages…");
     click(cx, "message-3");
     click(cx, "message-4");
     // A second click lets one go again.
@@ -3561,9 +3721,11 @@ fn files_wait_above_the_composer_and_go_out_with_the_message_as_chosen(cx: &mut 
     stage(vec![notes.clone()], cx);
 
     // Unfolded: behind a password, for a day. (A picture that comes out no
-    // smaller compressed has no quality to choose, as in the web UI.)
+    // smaller compressed is not offered compressed, as in the web UI: only
+    // as it is, or in the message as a stock Mumble client sends it.)
     click(cx, "staged-options");
-    assert!(cx.debug_bounds("share-quality-1").is_none());
+    assert!(cx.debug_bounds("share-quality-1").is_some());
+    assert!(cx.debug_bounds("share-quality-2").is_none());
     click(cx, "share-to-2");
     click(cx, "share-lasts-1");
     // A link that is to have a password and has none does not go.
@@ -3642,7 +3804,10 @@ fn walk_up_to_the_pill(cx: &mut VisualTestContext, shell: &Entity<Shell>, index:
     let start = gpui::point(row.left() + gpui::px(200.0), row.bottom() - gpui::px(8.0));
     cx.simulate_mouse_move(start, None, Modifiers::none());
     cx.run_until_parked();
-    let react = cx.debug_bounds("pill-Add reaction").expect("its pill").center();
+    let react = cx
+        .debug_bounds("pill-Add reaction")
+        .expect("its pill")
+        .center();
     let mut at = gpui::point(react.x, start.y);
     while at.y > react.y {
         cx.simulate_mouse_move(at, None, Modifiers::none());

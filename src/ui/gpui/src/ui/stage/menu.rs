@@ -25,7 +25,6 @@ pub(crate) struct StageMenu {
 }
 
 const WIDTH: f32 = 232.0;
-const ROW: f32 = 30.0;
 
 /// What the menu offers for the share it is open for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,7 +50,7 @@ fn entries(whose: Whose) -> Vec<Entry> {
         entries.push(Entry::PopOut);
     }
     if whose == Whose::Mine {
-        entries.extend([Entry::Overlay, Entry::Quality, Entry::Source, Entry::Stop]);
+        entries.extend([Entry::Quality, Entry::Source, Entry::Overlay, Entry::Stop]);
     }
     entries
 }
@@ -73,18 +72,26 @@ pub(super) fn render(
     whose: Whose,
     title: &str,
     theme: &Theme,
-    window: &Window,
+    _window: &Window,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
-    let entries = entries(whose);
-    let viewport = window.viewport_size();
-    let height = px(entries.len() as f32 * ROW + 60.0);
-    let left = menu.at.x.min(viewport.width - px(WIDTH + 8.0)).max(px(4.0));
-    let top = menu.at.y.min(viewport.height - height - px(8.0)).max(px(4.0));
-    let rows: Vec<AnyElement> = entries
+    let rows: Vec<AnyElement> = entries(whose)
         .into_iter()
         .enumerate()
-        .map(|(at, entry)| row(shell, entry, at, theme, cx))
+        .flat_map(|(at, entry)| {
+            // The web UI's hairlines: under the ways it is laid in, over
+            // what is the sharer's own, and over stopping it.
+            let rule = matches!(entry, Entry::Copy | Entry::Quality | Entry::Stop).then(|| {
+                div()
+                    .flex_none()
+                    .h(px(1.0))
+                    .mx(px(6.0))
+                    .my(px(4.0))
+                    .bg(theme.c.line)
+                    .into_any_element()
+            });
+            rule.into_iter().chain([row(shell, entry, at, theme, cx)])
+        })
         .collect();
     div()
         .id("stage-menu-backdrop")
@@ -102,30 +109,43 @@ pub(super) fn render(
             }),
         )
         .child(
-            Sheet::new("stage-menu")
-                .holds(Hold::Arrows)
-                .absolute()
-                .left(left)
-                .top(top)
-                .w(px(WIDTH))
-                .flex()
-                .flex_col()
-                .p(px(5.0))
+            gpui::anchored()
+                .position(menu.at)
+                .snap_to_window_with_margin(px(8.0))
                 .child(
-                    div()
-                        .px(px(10.0))
-                        .py(px(6.0))
-                        .text_size(px(10.5))
-                        .text_color(theme.c.muted)
-                        .child(title.to_uppercase()),
-                )
-                .children(rows),
+                    Sheet::new("stage-menu")
+                        .holds(Hold::Arrows)
+                        .w(px(WIDTH))
+                        .flex()
+                        .flex_col()
+                        .p(px(5.0))
+                        // Which picture the rows are about: the web UI's
+                        // subheader, 24px tall, in small capitals.
+                        .child(
+                            div()
+                                .px(px(10.0))
+                                .h(px(24.0))
+                                .flex()
+                                .items_center()
+                                .text_size(px(10.5))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(theme.c.muted)
+                                .child(div().truncate().child(title.to_uppercase())),
+                        )
+                        .children(rows),
+                ),
         )
         .into_any_element()
 }
 
 /// One entry of the menu.
-fn row(shell: &Shell, entry: Entry, at: usize, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement {
+fn row(
+    shell: &Shell,
+    entry: Entry,
+    at: usize,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
     let stage = &shell.stage;
     let drawing = shell
         .snapshot
@@ -147,16 +167,41 @@ fn row(shell: &Shell, entry: Entry, at: usize, theme: &Theme, cx: &mut Context<S
         Entry::PopOut => ("picture-in-picture-2", t!("Pop out to window"), false),
         Entry::Overlay => ("pencil", t!("Show desktop overlay"), shell.overlay_open()),
         Entry::Quality => {
-            let quality = stage.shares.own().map(|own| own.settings.quality).unwrap_or(Quality::HD);
-            ("settings-2", format!("{} · {}", t!("Stream Quality"), quality_name(quality)).into(), false)
+            let quality = stage
+                .shares
+                .own()
+                .map(|own| own.settings.quality)
+                .unwrap_or(Quality::HD);
+            (
+                "settings-2",
+                format!("{} · {}", t!("Stream Quality"), quality_name(quality)).into(),
+                false,
+            )
         }
         Entry::Source => ("screen-share", t!("Change source"), false),
         Entry::Stop => ("x", t!("Stop sharing"), false),
     };
+    // The ways it is laid in lead with a tick, in a glyph's room, on the one
+    // in force, as the web UI's radio rows do; the rest with their glyph.
+    let lead = if let Entry::Lay(_) = entry {
+        div()
+            .flex_none()
+            .size(px(13.0))
+            .when(ticked, |slot| slot.child(icon("check", 13.0, theme.c.text)))
+            .into_any_element()
+    } else {
+        let ink = if entry == Entry::Stop {
+            theme.c.bad
+        } else {
+            theme.c.muted
+        };
+        icon(glyph, 13.0, ink).into_any_element()
+    };
     MenuItem::new(("stage-menu-item", at), says)
         .selector(format!("stage-menu-{at}"))
-        .lead(icon(glyph, 13.0, theme.c.muted))
-        .ticked(ticked)
+        .context(true)
+        .lead(lead)
+        .ticked(ticked && !matches!(entry, Entry::Lay(_)))
         .danger(entry == Entry::Stop)
         .on_click(cx.listener(move |shell, _, window, cx| {
             shell.stage.menu = None;
@@ -183,9 +228,19 @@ impl Shell {
     }
 
     /// Open the stage's menu for `session`'s share at `at`.
-    pub(super) fn open_stage_menu(&mut self, session: Session, camera: bool, at: Point<Pixels>, cx: &mut Context<Self>) {
+    pub(super) fn open_stage_menu(
+        &mut self,
+        session: Session,
+        camera: bool,
+        at: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
         self.show_large(session, camera);
-        self.stage.menu = Some(StageMenu { session, camera, at });
+        self.stage.menu = Some(StageMenu {
+            session,
+            camera,
+            at,
+        });
         cx.notify();
     }
 

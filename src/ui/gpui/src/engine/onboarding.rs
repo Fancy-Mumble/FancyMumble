@@ -6,8 +6,7 @@
 use std::collections::BTreeSet;
 
 pub(crate) use mumble_tauri_lib::engine_api::onboarding::{
-    OnboardingAnswer, OnboardingConfig, OnboardingQuestion, OnboardingResponse,
-    OnboardingSelection,
+    OnboardingAnswer, OnboardingConfig, OnboardingQuestion, OnboardingResponse, OnboardingSelection,
 };
 
 /// What the server said of the questions or of the answers.
@@ -91,7 +90,10 @@ mod tests {
                 OnboardingQuestion {
                     id: "q1".into(),
                     text: "What brings you here?".into(),
-                    answers: vec![answer("a1", &[5, 1], &["gamers"]), answer("a2", &[7], &["music"])],
+                    answers: vec![
+                        answer("a1", &[5, 1], &["gamers"]),
+                        answer("a2", &[7], &["music"]),
+                    ],
                     ..OnboardingQuestion::default()
                 },
                 OnboardingQuestion {
@@ -123,7 +125,10 @@ mod tests {
             ..OnboardingResponse::default()
         };
         assert_eq!(visible_channels(&config(), Some(&response)), [0, 1, 5, 9]);
-        assert_eq!(role_labels(&config(), Some(&response)), ["gamers", "regulars"]);
+        assert_eq!(
+            role_labels(&config(), Some(&response)),
+            ["gamers", "regulars"]
+        );
         assert_eq!(visible_channels(&config(), None), [0, 1]);
         assert!(role_labels(&config(), None).is_empty());
     }

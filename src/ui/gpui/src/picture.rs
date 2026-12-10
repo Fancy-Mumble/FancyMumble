@@ -179,7 +179,8 @@ fn with_opened<R>(file: &[u8], make: impl FnOnce(image::DynamicImage) -> R) -> R
 /// The picture in `file`, decoded whole and upright. Only under [`DECODING`].
 fn opened(file: &[u8]) -> Result<image::DynamicImage, String> {
     use image::ImageDecoder as _;
-    let unreadable = |error: image::ImageError| format!("That file is not a picture this can read: {error}");
+    let unreadable =
+        |error: image::ImageError| format!("That file is not a picture this can read: {error}");
     let mut reader = image::ImageReader::new(std::io::Cursor::new(file))
         .with_guessed_format()
         .map_err(|error| unreadable(error.into()))?;
@@ -317,7 +318,13 @@ pub(crate) struct Staging {
 
 /// What staging shows of the picture in `file`, from one decode of it: its
 /// tile, and the size it would go up as made smaller, worked out exactly by
-/// making that copy (as sending would) and keeping only its length.
+/// making that copy.
+///
+/// The same decode also makes everything sending it needs: the smaller
+/// copy itself, the small copy that stands in for it and the copy a stock
+/// client is shown. Those are kept (see [`PREPARED`]), so that sending a
+/// staged picture, the usual way one goes, decodes and encodes nothing
+/// again: its first byte goes up as soon as the server says where.
 pub(crate) fn staged(file: &[u8]) -> Staging {
     let (Some(kind), Some(natural)) = (mime(file), dimensions(file)) else {
         return Staging::default();
@@ -337,29 +344,179 @@ pub(crate) fn staged(file: &[u8]) -> Staging {
         )]
         let side = |of: u32| ((f64::from(of) * scale).round() as u32).max(1);
         let tile = picture.thumbnail(side(width), side(height)).into_rgb8();
-        let smaller = (made_smaller(kind, &picture, natural)).then(|| picture.thumbnail(SHARED_SIDE, SHARED_SIDE).into_rgb8());
-        // The whole picture goes before anything is encoded.
-        drop(picture);
-        (tile, smaller)
+        let made = made_for_sending(kind, natural, picture, file, true);
+        (tile, made)
     });
-    let Ok((tile, smaller)) = made else {
+    let Ok((tile, made)) = made else {
         return Staging::default();
     };
+    let prepared = made.encoded(natural, file);
+    let smaller = prepared
+        .smaller
+        .as_ref()
+        .and_then(|(_, bytes)| u64::try_from(bytes.len()).ok());
+    keep_prepared(file, prepared);
     Staging {
         tile: jpeg(&tile, 85).ok(),
-        smaller: smaller
-            .and_then(|small| jpeg(&small, 85).ok())
-            .and_then(|bytes| u64::try_from(bytes.len()).ok()),
+        smaller,
     }
 }
 
+/// What sending a picture needs, made from its decode and not yet encoded.
+struct Made {
+    /// The copy no larger than [`SHARED_SIDE`], where one was asked for and
+    /// the picture is one to make smaller.
+    small: Option<image::RgbImage>,
+    stand_in: Option<image::RgbImage>,
+    legacy: mumble_tauri_lib::engine_api::legacy_picture::LegacyPicture,
+}
+
+/// What sending the decoded `picture` (of `kind`, `natural` pixels, read
+/// from `file`) needs: with `smaller`, a copy no larger than
+/// [`SHARED_SIDE`]; and from that copy where there is one, since both are
+/// smaller still, the stand-in and the copy a stock client is shown. The
+/// whole picture is let go of here, before anything is encoded.
+fn made_for_sending(
+    kind: &str,
+    natural: (u32, u32),
+    picture: image::DynamicImage,
+    file: &[u8],
+    smaller: bool,
+) -> Made {
+    let shrink = smaller && made_smaller(kind, &picture);
+    // The whole picture goes as soon as there is a smaller one.
+    let picture = if shrink && natural.0.max(natural.1) > SHARED_SIDE {
+        image::DynamicImage::ImageRgb8(picture.thumbnail(SHARED_SIDE, SHARED_SIDE).into_rgb8())
+    } else {
+        picture
+    };
+    let legacy = mumble_tauri_lib::engine_api::legacy_picture::LegacyPicture::new(&picture, file);
+    let stand_in = (natural.0.max(natural.1) > STAND_IN_SIDE)
+        .then(|| picture.thumbnail(STAND_IN_SIDE, STAND_IN_SIDE).into_rgb8());
+    // The picture made smaller (scaled down where it is large, and as a
+    // JPEG however large) stands in place of the whole one; any other goes
+    // up as its file.
+    let small = shrink.then(|| picture.into_rgb8());
+    Made {
+        small,
+        stand_in,
+        legacy,
+    }
+}
+
+impl Made {
+    /// Encoded, as it is kept and sent. A smaller copy that comes out no
+    /// smaller than the `file` it was made from is no smaller copy.
+    fn encoded(self, natural: (u32, u32), file: &[u8]) -> Prepared {
+        Prepared {
+            natural,
+            smaller: self
+                .small
+                .and_then(|small| Some((small.dimensions(), jpeg(&small, 85).ok()?)))
+                .filter(|(_, bytes)| bytes.len() < file.len()),
+            stand_in: self.stand_in.and_then(|small| jpeg(&small, 78).ok()),
+            legacy: self.legacy,
+        }
+    }
+}
+
+/// What sending one picture needs, encoded: made once, when it is staged.
+#[derive(Clone)]
+struct Prepared {
+    /// How large the picture is, as it is.
+    natural: (u32, u32),
+    /// Its smaller copy, how large that is, where it has one.
+    smaller: Option<((u32, u32), Vec<u8>)>,
+    stand_in: Option<Vec<u8>>,
+    legacy: mumble_tauri_lib::engine_api::legacy_picture::LegacyPicture,
+}
+
+impl Prepared {
+    /// What goes up, with or without the smaller copy. Going up as it is,
+    /// the stand-in and the stock client's copy made from the smaller copy
+    /// serve as well: both are smaller still.
+    fn outgoing(self, smaller: bool) -> Outgoing {
+        let smaller = self.smaller.filter(|_| smaller);
+        Outgoing {
+            pixels: Some(smaller.as_ref().map_or(self.natural, |(size, _)| *size)),
+            smaller: smaller.map(|(_, bytes)| bytes),
+            stand_in: self.stand_in,
+            legacy: Some(self.legacy),
+        }
+    }
+}
+
+/// The pictures staged most recently, with what sending each needs, by
+/// what is in its file: a picture sent after it was staged (the usual way)
+/// is not decoded again, and a file changed since is not mistaken for it.
+/// A few only, newest last: each holds a megabyte or two.
+static PREPARED: std::sync::Mutex<std::collections::VecDeque<(PreparedKey, Prepared)>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());
+const PREPARED_MOST: usize = 8;
+
+/// What a picture's file is known by in [`PREPARED`]: its length and a
+/// hash of all of it.
+type PreparedKey = (usize, u64);
+
+fn prepared_key(file: &[u8]) -> PreparedKey {
+    use std::hash::{Hash as _, Hasher as _};
+    let mut hasher = std::hash::DefaultHasher::new();
+    file.hash(&mut hasher);
+    (file.len(), hasher.finish())
+}
+
+fn keep_prepared(file: &[u8], prepared: Prepared) {
+    let key = prepared_key(file);
+    let mut kept = PREPARED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.retain(|(was, _)| *was != key);
+    if kept.len() >= PREPARED_MOST {
+        let _ = kept.pop_front();
+    }
+    kept.push_back((key, prepared));
+}
+
+/// What staging the picture in `file` made for sending it, if it was
+/// staged lately. Kept on: a send that fails may be tried again.
+fn prepared(file: &[u8]) -> Option<Prepared> {
+    let key = prepared_key(file);
+    PREPARED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .find(|(was, _)| *was == key)
+        .map(|(_, prepared)| prepared.clone())
+}
+
 /// Whether a picture of this kind goes up made smaller when that is asked
-/// for: one larger than [`SHARED_SIDE`] that nothing shows through and that
-/// does not move.
-fn made_smaller(kind: &str, picture: &image::DynamicImage, natural: (u32, u32)) -> bool {
+/// for: one that nothing shows through and that does not move, however
+/// large (a heavy PNG of a screen's size is far lighter as a JPEG). Where
+/// that copy comes out no lighter, it is not used.
+fn made_smaller(kind: &str, picture: &image::DynamicImage) -> bool {
     // What lets the page behind it through would lose that as a JPEG; an
     // animation would stop moving.
-    kind != "image/gif" && !picture.color().has_alpha() && natural.0.max(natural.1) > SHARED_SIDE
+    kind != "image/gif" && !shows_through(picture)
+}
+
+/// Whether anything shows through `picture`: a channel for it is not
+/// enough, since many a PNG carries one every pixel of which is opaque.
+fn shows_through(picture: &image::DynamicImage) -> bool {
+    use image::DynamicImage as D;
+    match picture {
+        D::ImageLumaA8(_) | D::ImageRgba8(_) => {
+            picture.as_flat_samples_u8().is_none_or(|samples| {
+                let channels = usize::from(samples.layout.channels);
+                samples
+                    .samples
+                    .iter()
+                    .skip(channels - 1)
+                    .step_by(channels)
+                    .any(|a| *a < u8::MAX)
+            })
+        }
+        other => other.color().has_alpha(),
+    }
 }
 
 /// The longer side a picture shared as a file is made no larger than,
@@ -386,39 +543,25 @@ pub(crate) struct Outgoing {
 /// What goes up for the picture in `file`: with `smaller`, a copy no
 /// larger than [`SHARED_SIDE`] in its place; and a small one to stand in
 /// for it. Nothing for a file that is no picture. An animation is never
-/// made smaller: it would stop moving. The picture is decoded once, turned
-/// the way up its camera said, and let go of once all of it is made.
+/// made smaller: it would stop moving. A picture staged lately is not
+/// decoded again: what staging it made is used. Otherwise it is decoded
+/// once, turned the way up its camera said, and let go of once all of it
+/// is made.
 pub(crate) fn outgoing(file: &[u8], smaller: bool) -> Outgoing {
     let (Some(kind), Some(natural)) = (mime(file), dimensions(file)) else {
         return Outgoing::default();
     };
-    let longer = natural.0.max(natural.1);
-    // Everything is made from the one decode: the legacy copy and the
-    // stand-in from the smaller copy where there is one (both are smaller
-    // still), and the whole picture is let go of before anything is
-    // encoded.
-    let made = with_opened(file, |picture| {
-        let small = (smaller && made_smaller(kind, &picture, natural)).then(|| {
-            image::DynamicImage::ImageRgb8(picture.thumbnail(SHARED_SIDE, SHARED_SIDE).into_rgb8())
-        });
-        let source = small.as_ref().unwrap_or(&picture);
-        let legacy = mumble_tauri_lib::engine_api::legacy_picture::LegacyPicture::new(source, file);
-        let stand_in = (longer > STAND_IN_SIDE)
-            .then(|| source.thumbnail(STAND_IN_SIDE, STAND_IN_SIDE).into_rgb8());
-        (small.map(image::DynamicImage::into_rgb8), stand_in, legacy)
-    });
-    let Ok((small, stand_in, legacy)) = made else {
-        return Outgoing {
+    if let Some(prepared) = prepared(file) {
+        return prepared.outgoing(smaller);
+    }
+    match with_opened(file, |picture| {
+        made_for_sending(kind, natural, picture, file, smaller)
+    }) {
+        Ok(made) => made.encoded(natural, file).outgoing(smaller),
+        Err(_) => Outgoing {
             pixels: Some(natural),
             ..Outgoing::default()
-        };
-    };
-    let smaller = small.and_then(|small| Some((small.dimensions(), jpeg(&small, 85).ok()?)));
-    Outgoing {
-        pixels: Some(smaller.as_ref().map_or(natural, |(size, _)| *size)),
-        smaller: smaller.map(|(_, bytes)| bytes),
-        stand_in: stand_in.and_then(|small| jpeg(&small, 78).ok()),
-        legacy: Some(legacy),
+        },
     }
 }
 
@@ -689,7 +832,10 @@ mod tests {
     fn a_staged_picture_gets_a_tile_and_the_size_it_would_go_up_as() {
         let mut large = Vec::new();
         image::ImageBuffer::from_pixel(4000, 1000, image::Rgb([9u8, 90, 9]))
-            .write_to(&mut std::io::Cursor::new(&mut large), image::ImageFormat::Png)
+            .write_to(
+                &mut std::io::Cursor::new(&mut large),
+                image::ImageFormat::Png,
+            )
             .expect("a png");
         let staging = staged(&large);
         let tile = staging.tile.expect("a tile");
@@ -697,10 +843,89 @@ mod tests {
         assert_eq!(dimensions(&tile), Some((1200, 300)));
         let smaller = outgoing(&large, true).smaller.expect("a smaller copy");
         assert_eq!(staging.smaller, u64::try_from(smaller.len()).ok());
-        // A small one is shown whole, and is not made smaller.
-        let small = staged(&noisy_png(40));
+        // A small one is shown whole. It is not scaled, but a PNG lighter
+        // as a JPEG goes up as one; one that would come out heavier does not.
+        let noisy = noisy_png(40);
+        let small = staged(&noisy);
         assert_eq!(small.tile.as_deref().and_then(dimensions), Some((40, 40)));
-        assert_eq!(small.smaller, None);
+        assert!(
+            small
+                .smaller
+                .is_some_and(|made| made < u64::try_from(noisy.len()).unwrap_or(u64::MAX))
+        );
+        let made = outgoing(&noisy, true);
+        assert_eq!(made.pixels, Some((40, 40)), "not scaled");
+        let mut flat = Vec::new();
+        image::ImageBuffer::from_pixel(40, 40, image::Rgb([7u8, 7, 7]))
+            .write_to(
+                &mut std::io::Cursor::new(&mut flat),
+                image::ImageFormat::Png,
+            )
+            .expect("a png");
+        assert_eq!(staged(&flat).smaller, None, "lighter as it is");
+        // An alpha channel nothing shows through is no reason to keep a PNG;
+        // one pixel that does show through is.
+        let rgba = |alpha: u8| {
+            let mut png = Vec::new();
+            image::RgbaImage::from_fn(64, 64, |x, y| {
+                let a = if (x, y) == (0, 0) { alpha } else { u8::MAX };
+                image::Rgba([
+                    ((x * 37) ^ (y * 91)) as u8,
+                    (x * y) as u8,
+                    (y * 53) as u8,
+                    a,
+                ])
+            })
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .expect("a png");
+            png
+        };
+        assert!(
+            staged(&rgba(u8::MAX)).smaller.is_some(),
+            "opaque throughout"
+        );
+        assert_eq!(staged(&rgba(0)).smaller, None, "one pixel shows through");
         assert_eq!(staged(b"words"), Staging::default());
+    }
+
+    #[test]
+    fn a_staged_picture_goes_up_as_staging_made_it() {
+        // A colour no other test uses: what is kept is found by the file.
+        let mut large = Vec::new();
+        image::ImageBuffer::from_pixel(3000, 700, image::Rgb([201u8, 17, 77]))
+            .write_to(
+                &mut std::io::Cursor::new(&mut large),
+                image::ImageFormat::Png,
+            )
+            .expect("a png");
+        let decoded = outgoing(&large, true);
+        assert!(prepared(&large).is_none(), "not staged yet");
+        let staging = staged(&large);
+        assert!(prepared(&large).is_some(), "kept for sending");
+        // Made smaller, it goes up exactly as decoding it again would make it.
+        let sent = outgoing(&large, true);
+        assert_eq!(sent.smaller, decoded.smaller);
+        assert_eq!(sent.stand_in, decoded.stand_in);
+        assert_eq!(sent.pixels, decoded.pixels);
+        // A legacy copy is equal only to itself: compared by what it is.
+        assert_eq!(
+            format!("{:?}", sent.legacy),
+            format!("{:?}", decoded.legacy)
+        );
+        assert_eq!(
+            staging.smaller,
+            sent.smaller
+                .as_ref()
+                .and_then(|bytes| u64::try_from(bytes.len()).ok())
+        );
+        // As it is, it goes as its own file, with the same small copies.
+        let whole = outgoing(&large, false);
+        assert_eq!(whole.smaller, None);
+        assert_eq!(whole.pixels, Some((3000, 700)));
+        assert_eq!(whole.stand_in, sent.stand_in);
+        // Another file is not mistaken for it.
+        let mut other = large.clone();
+        other.push(0);
+        assert!(prepared(&other).is_none());
     }
 }

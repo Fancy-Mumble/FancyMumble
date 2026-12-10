@@ -249,10 +249,34 @@ impl Shell {
                     (false, OpenTo::Password) => "lock",
                     (false, _) => "image",
                 };
+                // What it is, under the glyph: a tile that says nothing
+                // looks like a picture gone wrong, and the flag below
+                // still copies its link.
+                let size = file
+                    .size
+                    .map(|size| SharedString::from(super::size_in_words(size)));
                 tile.flex()
+                    .flex_col()
                     .items_center()
                     .justify_center()
+                    .gap(px(6.0))
+                    .px(px(12.0))
+                    .pb(px(28.0))
                     .child(icon(glyph, 28.0, theme.c.dim))
+                    .child(
+                        div()
+                            .max_w_full()
+                            .truncate()
+                            .text_size(px(12.0))
+                            .text_color(theme.c.dim)
+                            .child(file.name.clone()),
+                    )
+                    .children(size.map(|size| {
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(theme.c.dim)
+                            .child(size)
+                    }))
             }
         };
         if let Some(flag) = self.reach_flag(file, (index, at), true, cx) {

@@ -22,7 +22,10 @@ use crate::engine::{
 fn client(name: &str, certificate: &str, dir: &str) -> (RealEngine, PathBuf) {
     let address = std::env::var("FANCY_GPUI_TEST_FANCY").expect("FANCY_GPUI_TEST_FANCY");
     let (host, port) = address.rsplit_once(':').expect("host:port");
-    let dir = std::env::temp_dir().join(format!("fancy-gpui-onboarding-{dir}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "fancy-gpui-onboarding-{dir}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     let engine = RealEngine::start(&dir).expect("the engine starts");
     engine.save_server(SavedServer {
@@ -117,7 +120,9 @@ fn live_fancy_the_questions_are_answered_and_the_answer_kept() {
     member.disconnect();
     wait_for("off", || member.snapshot().own_session.is_none());
     member.connect("live", None);
-    wait_for("back", || member.snapshot().connection == Connection::Connected);
+    wait_for("back", || {
+        member.snapshot().connection == Connection::Connected
+    });
 
     // The administrator asks; the member is told the questions.
     let engine = admin.shared.engine.clone();
@@ -154,9 +159,13 @@ fn live_fancy_the_questions_are_answered_and_the_answer_kept() {
     wait_for("the export", || carried.exists());
     let (other, other_dir) = client("Joiner", "joiner", "other");
     other.manage_certificate(CertificateTask::Import(carried));
-    wait_for("the import", || other.certificates().iter().any(|label| label == "joiner"));
+    wait_for("the import", || {
+        other.certificates().iter().any(|label| label == "joiner")
+    });
     other.connect("live", None);
-    wait_for("the other device on", || other.snapshot().connection == Connection::Connected);
+    wait_for("the other device on", || {
+        other.snapshot().connection == Connection::Connected
+    });
     let mut answer = None;
     wait_for("the answer kept", || {
         answer = kept(&other);
@@ -172,10 +181,12 @@ fn live_fancy_the_questions_are_answered_and_the_answer_kept() {
     admin.request_acl(0);
     let mut groups = Vec::new();
     wait_for("the root's rules", || {
-        if let Some(acl) = std::iter::from_fn(|| events.try_recv().ok()).find_map(|event| match event {
-            EngineEvent::Acl(acl) if acl.channel == 0 => Some(acl),
-            _ => None,
-        }) {
+        if let Some(acl) =
+            std::iter::from_fn(|| events.try_recv().ok()).find_map(|event| match event {
+                EngineEvent::Acl(acl) if acl.channel == 0 => Some(acl),
+                _ => None,
+            })
+        {
             groups = acl.groups;
         }
         !groups.is_empty()

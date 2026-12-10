@@ -152,7 +152,11 @@ fn voice_sets_the_devices_the_mode_and_what_is_done_to_the_voice(cx: &mut TestAp
     let near_the_end = gpui::point(meter.right() - gpui::px(4.0), meter.top() + gpui::px(27.0));
     cx.simulate_click(near_the_end, gpui::Modifiers::none());
     cx.run_until_parked();
-    assert!(engine.voice_settings().threshold > 0.5, "{}", engine.voice_settings().threshold);
+    assert!(
+        engine.voice_settings().threshold > 0.5,
+        "{}",
+        engine.voice_settings().threshold
+    );
     click(cx, "activation-2");
     assert!(engine.voice_settings().push_to_talk);
     click(cx, "automatic-gain");
@@ -177,7 +181,9 @@ fn notifications_hear_all_or_none_and_each_its_own_sound(cx: &mut TestAppContext
     let dir = data_dir("notifications");
     let (shell, _engine, cx) = open_keeping(&dir, cx);
     // Which sound each plays is an expert's to choose.
-    shell.update(cx, |shell, _| shell.panels.settings.user_mode = crate::store::UserMode::Expert);
+    shell.update(cx, |shell, _| {
+        shell.panels.settings.user_mode = crate::store::UserMode::Expert
+    });
     click(cx, "settings-notifications");
     shell.read_with(cx, |shell, _| assert!(!shell.panels.settings.sounds.on));
     click(cx, "sounds-on");

@@ -9,6 +9,7 @@
 //! looked at and for a little after, and let go of when the room is needed.
 
 mod scaled;
+pub(crate) mod streamed;
 
 use std::collections::HashMap;
 use std::sync::Arc;

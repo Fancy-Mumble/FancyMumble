@@ -5,7 +5,9 @@
 //! `buildFeeds` makes it: the camera has a tile of its own, and can be shown
 //! large in its turn.
 
-use gpui::{AnyElement, Context, Hsla, ParentElement, SharedString, Styled, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, Context, Hsla, ParentElement, SharedString, Styled, Window, div, prelude::*, px,
+};
 
 use super::super::Shell;
 use super::super::kit::Button;
@@ -65,7 +67,11 @@ impl Shell {
 
     /// The feed shown large: the one picked, else the first.
     pub(crate) fn large_feed(&self, feeds: &[Feed]) -> Option<Feed> {
-        let shown: Vec<Shown> = feeds.iter().filter(|feed| !feed.camera).map(|feed| feed.each.clone()).collect();
+        let shown: Vec<Shown> = feeds
+            .iter()
+            .filter(|feed| !feed.camera)
+            .map(|feed| feed.each.clone())
+            .collect();
         let session = self.stage.shares.focused(&shown)?.session;
         let camera = self.stage.large_camera == Some(session);
         feeds
@@ -78,10 +84,18 @@ impl Shell {
 
 /// The stage in the conversation, under its header; nothing while nobody
 /// in the channel shares, or while it is over the whole window.
-pub(in crate::ui) fn render(shell: &Shell, window: &Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
+pub(in crate::ui) fn render(
+    shell: &Shell,
+    window: &Window,
+    cx: &mut Context<Shell>,
+) -> Option<AnyElement> {
     let theme = ActiveTheme::get(cx);
     let feeds = shell.stage_feeds();
-    let notice = shell.stage.notice.clone().map(|notice| notice_strip(notice, &theme, cx));
+    let notice = shell
+        .stage
+        .notice
+        .clone()
+        .map(|notice| notice_strip(notice, &theme, cx));
     if feeds.is_empty() || shell.stage.expanded {
         return notice;
     }
@@ -98,7 +112,11 @@ pub(in crate::ui) fn render(shell: &Shell, window: &Window, cx: &mut Context<She
 
 /// What floats over the window: the stage over all of it, the picker, the
 /// stage's menu.
-pub(in crate::ui) fn overlays(shell: &Shell, window: &Window, cx: &mut Context<Shell>) -> Vec<AnyElement> {
+pub(in crate::ui) fn overlays(
+    shell: &Shell,
+    window: &Window,
+    cx: &mut Context<Shell>,
+) -> Vec<AnyElement> {
     let theme = ActiveTheme::get(cx);
     let mut over = Vec::new();
     let feeds = shell.stage_feeds();
@@ -128,7 +146,15 @@ pub(in crate::ui) fn overlays(shell: &Shell, window: &Window, cx: &mut Context<S
             .find(|feed| feed.session() == open.session && feed.camera == open.camera)
     {
         let title = format!("{} · {}", name_of(shell, &feed.each), kind_of(shell, feed));
-        over.push(menu::render(shell, open, feed.each.whose, &title, &theme, window, cx));
+        over.push(menu::render(
+            shell,
+            open,
+            feed.each.whose,
+            &title,
+            &theme,
+            window,
+            cx,
+        ));
     }
     over
 }
@@ -191,8 +217,14 @@ fn stage_box(
                 stage.mx(px(20.0)).mt(px(12.0)).h(px(HEIGHT))
             }
         })
-        .children(focused.as_ref().map(|feed| large::large(shell, feed, theme, window, cx)))
-        .when(rail, |stage| stage.child(strip::strip(shell, feeds, focused.as_ref(), theme, cx)))
+        .children(
+            focused
+                .as_ref()
+                .map(|feed| large::large(shell, feed, theme, window, cx)),
+        )
+        .when(rail, |stage| {
+            stage.child(strip::strip(shell, feeds, focused.as_ref(), theme, cx))
+        })
         .into_any_element()
 }
 
@@ -209,10 +241,12 @@ fn notice_strip(notice: SharedString, theme: &Theme, cx: &mut Context<Shell>) ->
         .text_color(theme.c.bad)
         .child(div().flex_1().min_w_0().child(notice))
         .child(
-            Button::new("stage-notice-dismiss", t!("Dismiss")).on_click(cx.listener(|shell, _, _, cx| {
-                shell.stage.notice = None;
-                cx.notify();
-            })),
+            Button::new("stage-notice-dismiss", t!("Dismiss")).on_click(cx.listener(
+                |shell, _, _, cx| {
+                    shell.stage.notice = None;
+                    cx.notify();
+                },
+            )),
         )
         .into_any_element()
 }
@@ -221,7 +255,9 @@ impl Shell {
     /// Put the frame of the feed shown large on the clipboard, as it is
     /// drawn.
     pub(super) fn copy_frame(&mut self, cx: &mut Context<Self>) {
-        let picture = self.large_track().and_then(|track| track.screen.borrow().picture());
+        let picture = self
+            .large_track()
+            .and_then(|track| track.screen.borrow().picture());
         let png = picture.and_then(|(mut rgba, (width, height))| {
             for pixel in rgba.as_chunks_mut::<4>().0 {
                 pixel.swap(0, 2);
@@ -234,14 +270,22 @@ impl Shell {
             Some(png)
         });
         let Some(png) = png else {
-            self.toast(t!("Could not capture that frame"), super::super::toasts::Kind::Told, cx);
+            self.toast(
+                t!("Could not capture that frame"),
+                super::super::toasts::Kind::Told,
+                cx,
+            );
             return;
         };
         cx.write_to_clipboard(gpui::ClipboardItem::new_image(&gpui::Image::from_bytes(
             gpui::ImageFormat::Png,
             png,
         )));
-        self.toast(t!("Frame copied to the clipboard"), super::super::toasts::Kind::Done, cx);
+        self.toast(
+            t!("Frame copied to the clipboard"),
+            super::super::toasts::Kind::Done,
+            cx,
+        );
     }
 
     /// The track of the feed shown large.
@@ -255,7 +299,9 @@ impl Shell {
     /// Says whether one went.
     pub(in crate::ui) fn dismiss_stage(&mut self, cx: &mut Context<Self>) -> bool {
         let stage = &mut self.stage;
-        let went = stage.menu.take().is_some() || stage.picker.take().is_some() || std::mem::take(&mut stage.expanded);
+        let went = stage.menu.take().is_some()
+            || stage.picker.take().is_some()
+            || std::mem::take(&mut stage.expanded);
         if went {
             cx.notify();
         }

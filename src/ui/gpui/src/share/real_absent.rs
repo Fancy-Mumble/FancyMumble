@@ -78,7 +78,10 @@ impl Media for RealMedia {
         let engine = self.engine.clone();
         let server = server.map(|server| server.to_string());
         drop(self.runtime.spawn(async move {
-            if let Err(error) = engine.send_webrtc_signal(0, kind.wire(), payload, server).await {
+            if let Err(error) = engine
+                .send_webrtc_signal(0, kind.wire(), payload, server)
+                .await
+            {
                 tracing::warn!(%error, ?kind, "share: a signal was not sent");
             }
         }));

@@ -323,7 +323,10 @@ fn a_picture_in_lines_is_drawn_as_a_picture_at_the_size_it_is_shown() {
     // Shown at its own size where nothing else is said, and drawn twice as
     // fine as it is shown, for a screen of two pixels to one.
     assert_eq!(picture.natural, Some((18, 18)));
-    assert_eq!(crate::picture::dimensions(picture.image.bytes()), Some((72, 72)));
+    assert_eq!(
+        crate::picture::dimensions(picture.image.bytes()),
+        Some((72, 72))
+    );
     assert_eq!(picture.image.format(), gpui::ImageFormat::Png);
 }
 

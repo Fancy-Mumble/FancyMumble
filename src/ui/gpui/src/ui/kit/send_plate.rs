@@ -29,6 +29,8 @@ pub(crate) struct SendPlate {
     tip: Option<(SharedString, Option<SharedString>)>,
     /// Something to send: lit. Nothing: the accent, faded, and no gradient.
     ready: bool,
+    /// Nothing can go yet, whatever is there: grey, and no click.
+    held: bool,
     on_click: Option<OnClick>,
 }
 
@@ -41,6 +43,7 @@ impl SendPlate {
             glyph: "send",
             tip: None,
             ready: false,
+            held: false,
             on_click: None,
         }
     }
@@ -56,6 +59,12 @@ impl SendPlate {
 
     pub(crate) fn ready(mut self, ready: bool) -> Self {
         self.ready = ready;
+        self
+    }
+
+    /// Held back: drawn grey, its tip saying why, and a click does nothing.
+    pub(crate) fn held(mut self, held: bool) -> Self {
+        self.held = held;
         self
     }
 
@@ -100,9 +109,13 @@ impl RenderOnce for SendPlate {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = ActiveTheme::get(cx);
         let cut = theme.skin.cuts.of(Kind::Plate);
-        let ink = theme.c.on_accent;
-        let finish = Finish::new(theme.c.accent, Some(theme.c.accent_text));
-        let finish = if self.ready {
+        let (fill, edge, ink) = if self.held {
+            (theme.c.card2, theme.c.line2, theme.c.dim)
+        } else {
+            (theme.c.accent, theme.c.accent_text, theme.c.on_accent)
+        };
+        let finish = Finish::new(fill, Some(edge));
+        let finish = if self.ready && !self.held {
             finish.fading_to(100.0, lighten(theme.c.accent, 0.22))
         } else {
             finish
@@ -117,15 +130,21 @@ impl RenderOnce for SendPlate {
             .flex()
             .items_center()
             .gap(px(10.0))
-            .cursor_pointer()
-            .when(!self.ready, |button| button.opacity(0.55))
+            .map(|button| {
+                if self.held {
+                    button.cursor_default()
+                } else {
+                    button.cursor_pointer()
+                }
+            })
+            .when(!self.ready && !self.held, |button| button.opacity(0.55))
             .map(|button| match cut {
                 Some(cut) => cut_into(button, cut, finish, theme.skin.line_width),
                 None => button
                     .rounded(theme.skin.radius_md)
-                    .bg(theme.c.accent)
+                    .bg(fill)
                     .border_2()
-                    .border_color(theme.c.accent_text),
+                    .border_color(edge),
             })
             .when_some(self.label, |button, label| {
                 button.child(
@@ -148,7 +167,9 @@ impl RenderOnce for SendPlate {
             .when_some(self.tip, |button, (says, key)| {
                 button.tooltip(super::keyed_tip(says, key))
             })
-            .when_some(self.on_click, |button, handler| button.on_click(handler));
+            .when_some(self.on_click.filter(|_| !self.held), |button, handler| {
+                button.on_click(handler)
+            });
         let ring = Ring {
             corner: theme.skin.radius_md,
             ink,

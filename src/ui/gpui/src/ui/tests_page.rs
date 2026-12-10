@@ -325,7 +325,10 @@ fn centred_ground_covers(
     probes
         .iter()
         .map(|at| {
-            let at = gpui::point(gpui::ScaledPixels(f32::from(at.x) * scale + 0.5), gpui::ScaledPixels(f32::from(at.y) * scale + 0.5));
+            let at = gpui::point(
+                gpui::ScaledPixels(f32::from(at.x) * scale + 0.5),
+                gpui::ScaledPixels(f32::from(at.y) * scale + 0.5),
+            );
             quads.iter().any(|quad| {
                 quad.background == gpui::red().into()
                     && quad.bounds.contains(&at)

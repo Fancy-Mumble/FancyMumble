@@ -60,8 +60,14 @@ impl Shell {
         let wanted = [
             (Does::Talk, talk),
             (Does::Whisper, self.whisper.key.clone()),
-            (Does::Mute, self.chosen_global(crate::store::Bound::ToggleMute)),
-            (Does::Deafen, self.chosen_global(crate::store::Bound::ToggleDeafen)),
+            (
+                Does::Mute,
+                self.chosen_global(crate::store::Bound::ToggleMute),
+            ),
+            (
+                Does::Deafen,
+                self.chosen_global(crate::store::Bound::ToggleDeafen),
+            ),
         ];
         let Some(hotkeys) = self.chrome.hotkeys.as_mut() else {
             return;

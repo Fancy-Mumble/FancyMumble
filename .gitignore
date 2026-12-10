@@ -77,3 +77,10 @@ src/ui/tauri/gen/schemas/
 # ---- Benchmarks ----
 # Appended to by scripts/bench-app.ps1 -Save.
 scripts/bench-history.csv
+
+# ---- Old layout ----
+# Before 7ecc0387 the crates and UIs lived under crates/. The move took the
+# sources and their .gitignore files along and left the build output behind
+# (Gradle builds, ui/dist, preview bundles, node_modules, generated Tauri
+# files). Nothing under it is tracked.
+/crates/

@@ -2981,6 +2981,7 @@ dependencies = [
  "notify-rust",
  "openh264",
  "opus",
+ "png 0.18.1",
  "qrcode",
  "raw-window-handle",
  "resvg 0.45.1",

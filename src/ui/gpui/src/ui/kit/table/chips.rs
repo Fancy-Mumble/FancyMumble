@@ -4,7 +4,10 @@
 
 use std::rc::Rc;
 
-use gpui::{App, ElementId, Hsla, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*, px};
+use gpui::{
+    App, ElementId, Hsla, IntoElement, ParentElement, SharedString, Styled, Window, div,
+    prelude::*, px,
+};
 
 use super::cell::Cell;
 use crate::theme::Theme;

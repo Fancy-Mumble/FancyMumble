@@ -15,8 +15,8 @@ use mumble_tauri_lib::engine_api::{
 };
 
 use crate::engine::{
-    Acl, AclRule, Attachment, KeyRequest, OpenTo, Pin, Pinned, Poll, PollOption, Reach,
-    Reader, Retry, ShareAs, WhisperTarget,
+    Acl, AclRule, Attachment, KeyRequest, OpenTo, Pin, Pinned, Poll, PollOption, Reach, Reader,
+    Retry, ShareAs, WhisperTarget,
 };
 use crate::engine::{
     Action, AudioDevice, AudioDevices, Ban, CarryOver, CertificateTask, Channel, ChannelId,
@@ -107,18 +107,18 @@ pub(crate) fn typed(text: &str) -> Vec<(std::ops::Range<usize>, Setting)> {
 }
 
 mod account;
-mod devices;
-mod groups;
-mod livery;
-mod profile;
 #[cfg(test)]
 mod account_live;
-#[cfg(test)]
-mod onboarding_live;
-#[cfg(test)]
-mod share_live;
+mod devices;
+mod groups;
 #[cfg(test)]
 mod legacy_live;
+mod livery;
+#[cfg(test)]
+mod onboarding_live;
+mod profile;
+#[cfg(test)]
+mod share_live;
 
 /// `(host, port)`: what a ping is kept under.
 type Address = (String, u16);
@@ -332,11 +332,7 @@ impl Shared {
         let shown = Acl {
             channel: acl.channel,
             inherit: acl.inherit,
-            groups: acl
-                .groups
-                .iter()
-                .map(groups::shown)
-                .collect(),
+            groups: acl.groups.iter().map(groups::shown).collect(),
             rules: acl
                 .rules
                 .iter()
@@ -765,13 +761,17 @@ impl Shared {
                 self.tell(EngineEvent::Stats(Box::new(stats)));
             }
             api::EngineEvent::Account(account) => {
-                self.tell(EngineEvent::Account(crate::engine::AccountNews::Settings(account)));
+                self.tell(EngineEvent::Account(crate::engine::AccountNews::Settings(
+                    account,
+                )));
             }
             api::EngineEvent::AccountAck(ack) => {
                 self.tell(EngineEvent::Account(crate::engine::AccountNews::Ack(ack)));
             }
             api::EngineEvent::OnboardingConfig(_) => {
-                self.tell(EngineEvent::Onboarding(crate::engine::OnboardingNews::Config));
+                self.tell(EngineEvent::Onboarding(
+                    crate::engine::OnboardingNews::Config,
+                ));
             }
             api::EngineEvent::OnboardingResponse(response) => self.tell(EngineEvent::Onboarding(
                 crate::engine::OnboardingNews::Response(response),
@@ -1315,8 +1315,7 @@ impl Engine for RealEngine {
     }
 
     fn probe_livery(&self, host: &str, port: u16) {
-        self.shared
-            .probe_livery(self.runtime.handle(), host, port);
+        self.shared.probe_livery(self.runtime.handle(), host, port);
     }
 
     fn save_about(&self, save: crate::profile::Save) {
@@ -1625,6 +1624,17 @@ impl Engine for RealEngine {
 
     fn remove_server(&self, id: &str) {
         self.edit_servers(|servers| servers.retain(|saved| saved.id != id));
+        // A password for a server that is not saved any more is kept for
+        // nothing.
+        self.remember_password(id, None);
+    }
+
+    fn remember_password(&self, id: &str, password: Option<String>) {
+        if let Err(error) = self.shared.store.save_password(id, password.as_deref()) {
+            self.shared.tell(EngineEvent::Notice(Some(
+                format!("The password could not be remembered: {error}").into(),
+            )));
+        }
     }
 
     fn connect(&self, id: &str, password: Option<String>) {
@@ -1647,7 +1657,10 @@ impl Engine for RealEngine {
             .retries
             .store(0, std::sync::atomic::Ordering::Relaxed);
         self.shared.set_retry(None);
-        let password = password.filter(|password| !password.is_empty());
+        // What was typed, else what was remembered for this identity.
+        let password = password
+            .filter(|password| !password.is_empty())
+            .or_else(|| self.shared.store.password(id));
         *self
             .shared
             .wanted
@@ -1806,7 +1819,12 @@ impl Engine for RealEngine {
         });
     }
 
-    fn find_user(&self, hash: Option<&str>, name: &str, session: Option<&str>) -> Option<(SharedString, u32)> {
+    fn find_user(
+        &self,
+        hash: Option<&str>,
+        name: &str,
+        session: Option<&str>,
+    ) -> Option<(SharedString, u32)> {
         self.shared
             .engine
             .find_user(hash, name, session)
@@ -2129,7 +2147,10 @@ impl Engine for RealEngine {
         self.say(conversation, async move {
             // What came of each file the view follows.
             let tell = |id: &SharedString, now: crate::engine::Uploaded| {
-                shared.tell(EngineEvent::Upload { id: id.clone(), now });
+                shared.tell(EngineEvent::Upload {
+                    id: id.clone(),
+                    now,
+                });
             };
             let all_failed = |why: &str| {
                 for id in &ids {
@@ -2453,8 +2474,10 @@ impl Engine for RealEngine {
                         Some(own) => engine.user_comment(own).await,
                         None => None,
                     };
-                    let profile =
-                        crate::profile_fields::patched(held.as_deref().unwrap_or_default(), &change);
+                    let profile = crate::profile_fields::patched(
+                        held.as_deref().unwrap_or_default(),
+                        &change,
+                    );
                     engine.set_profile(&profile).await
                 }
                 other => shared.act_on_conversation(other).await,
@@ -2721,9 +2744,18 @@ fn outgoing(files: &[(SharedString, std::path::PathBuf)], full: bool) -> Result<
     for (at, (upload_id, path)) in files.iter().enumerate() {
         // Only what may be a picture is read here: anything else goes up
         // a piece at a time, however large it is.
-        let picture = crate::picture::at(path)
+        let mut picture = crate::picture::at(path)
             .map(|file| crate::picture::outgoing(&file, !full))
             .unwrap_or_default();
+        if picture.stand_in.is_none() {
+            // Too large to be read whole, as a file or decoded: read small
+            // instead. Without a small copy it would be shown as nothing
+            // at all, wherever it is too large to be fetched whole.
+            if let Some((stand_in, pixels)) = crate::pictures::streamed::stand_in(path) {
+                picture.stand_in = Some(stand_in);
+                picture.pixels = Some(picture.pixels.unwrap_or(pixels));
+            }
+        }
         let stem = path
             .file_stem()
             .map(|stem| stem.to_string_lossy().into_owned())
@@ -3603,11 +3635,7 @@ mod tests {
         wait_for("the administrator to have the picture", || has_it(&admin));
         let (late, late_dir) = fancy_client("PicLate", None);
         wait_for("somebody who comes later to have it too", || has_it(&late));
-        for (engine, dir) in [
-            (admin, admin_dir),
-            (painter, painter_dir),
-            (late, late_dir),
-        ] {
+        for (engine, dir) in [(admin, admin_dir), (painter, painter_dir), (late, late_dir)] {
             engine.shutdown();
             let _ = std::fs::remove_dir_all(dir);
         }
@@ -3643,11 +3671,15 @@ mod tests {
             .block_on(owner.shared.engine.set_written_comment(&older))
             .expect("the older profile written");
         let told = reader.events();
-        let read_by = |engine: &RealEngine, told: &async_channel::Receiver<EngineEvent>, wanted: &str| {
-            comment_read(engine, told, session, wanted)
-        };
+        let read_by =
+            |engine: &RealEngine, told: &async_channel::Receiver<EngineEvent>, wanted: &str| {
+                comment_read(engine, told, session, wanted)
+            };
         let before = read_by(&reader, &told, "data:image");
-        assert!(crate::profile::Said::of(&before).0.is_older(), "the older format");
+        assert!(
+            crate::profile::Said::of(&before).0.is_older(),
+            "the older format"
+        );
 
         // The owner converts, from their own comment as the server holds it.
         let own_told = owner.events();
@@ -3695,11 +3727,7 @@ mod tests {
                 })
             });
         }
-        for (engine, dir) in [
-            (admin, admin_dir),
-            (owner, owner_dir),
-            (reader, reader_dir),
-        ] {
+        for (engine, dir) in [(admin, admin_dir), (owner, owner_dir), (reader, reader_dir)] {
             engine.shutdown();
             let _ = std::fs::remove_dir_all(dir);
         }
@@ -3760,8 +3788,15 @@ mod tests {
     fn read_in_the_new_format(written: &mumble_tauri_lib::engine_api::about::Written) {
         let about = written.about().expect("an about");
         assert_eq!(about.pictures().count(), 2);
-        assert!(about.pictures().all(|picture| picture.thumb_weight().is_some()));
-        assert_eq!(written.profile.as_ref().map(|p| p["status"].clone()), Some("Testing".into()));
+        assert!(
+            about
+                .pictures()
+                .all(|picture| picture.thumb_weight().is_some())
+        );
+        assert_eq!(
+            written.profile.as_ref().map(|p| p["status"].clone()),
+            Some("Testing".into())
+        );
         let plain = &written.html;
         assert!(plain.contains("<strong>Hello World!</strong>"), "{plain}");
         assert!(plain.contains(r#"<a href="https://example.org/x">A link</a>"#));
@@ -4437,7 +4472,13 @@ mod tests {
         let Some(crate::livery::Pinged::Up { digest }) = engine.pinged(host, port) else {
             panic!("the server is down");
         };
-        (engine, dir, host.to_owned(), port, digest.map(|digest| digest.to_string()))
+        (
+            engine,
+            dir,
+            host.to_owned(),
+            port,
+            digest.map(|digest| digest.to_string()),
+        )
     }
 
     /// What `engine` was told when it asked the server at `key` for its
@@ -4460,7 +4501,10 @@ mod tests {
 
     /// The livery of the live Fancy server as a client that joins it is
     /// told it, once it has all its pictures; with the digest its ping says.
-    fn livery_told(digest: &str, key: &str) -> (RealEngine, std::path::PathBuf, Arc<crate::livery::Livery>) {
+    fn livery_told(
+        digest: &str,
+        key: &str,
+    ) -> (RealEngine, std::path::PathBuf, Arc<crate::livery::Livery>) {
         let (guest, dir) = fancy_client("LiveryGuest", None);
         wait_for("the livery of the server joined", || {
             guest.live_livery(key).is_some_and(|livery| {
@@ -4505,7 +4549,11 @@ mod tests {
             "asking joined nothing"
         );
         let asked = asked.expect("the livery, asked without joining");
-        assert_eq!(asked.digest.as_ref(), digest, "the one the ping vouches for");
+        assert_eq!(
+            asked.digest.as_ref(),
+            digest,
+            "the one the ping vouches for"
+        );
         let (guest, guest_dir, told) = livery_told(&digest, &key);
         assert_eq!(*told, *asked, "the same livery, pictures and all");
         for (engine, dir) in [(onlooker, onlooker_dir), (guest, guest_dir)] {
@@ -4661,7 +4709,9 @@ mod tests {
             .runtime
             .block_on(admin.shared.engine.set_bans(vec![short]))
             .expect("the list is sent");
-        wait_for("the short mask to be refused, with words", || noticed(&told));
+        wait_for("the short mask to be refused, with words", || {
+            noticed(&told)
+        });
         let held = listed();
         assert_eq!(held.len(), 1, "nothing of a refused list is applied");
         assert!(!held[0].covers_everybody(), "{held:?}");
@@ -5290,7 +5340,15 @@ mod tests {
         fields.sort_unstable();
         assert_eq!(
             fields,
-            ["expiresAt", "filename", "key", "mode", "sizeBytes", "url", "voice"]
+            [
+                "expiresAt",
+                "filename",
+                "key",
+                "mode",
+                "sizeBytes",
+                "url",
+                "voice"
+            ]
         );
         stated
     }
@@ -5311,7 +5369,9 @@ mod tests {
             alice.snapshot().users.len() >= 2 && bob.snapshot().users.len() >= 2
         });
         wait_for("the server to say it takes voice messages", || {
-            alice.voice_support().is_some_and(|support| support.available)
+            alice
+                .voice_support()
+                .is_some_and(|support| support.available)
         });
         // In a channel of its own, gone again at the end: the server may
         // be one others use.
@@ -5330,7 +5390,9 @@ mod tests {
                 .find(|channel| channel.name.as_ref() == name)
                 .map(|channel| channel.id)
         };
-        wait_for("the channel", || made(&alice).is_some() && made(&bob).is_some());
+        wait_for("the channel", || {
+            made(&alice).is_some() && made(&bob).is_some()
+        });
         let channel = made(&alice).expect("the channel");
         alice.join_channel(channel);
         bob.join_channel(channel);
@@ -5353,7 +5415,10 @@ mod tests {
         alice.send_voice(room, clip);
         let voiced = |engine: &RealEngine| {
             engine.messages(room).into_iter().find_map(|message| {
-                let file = message.files.into_iter().find(|file| file.voice.is_some())?;
+                let file = message
+                    .files
+                    .into_iter()
+                    .find(|file| file.voice.is_some())?;
                 Some((message.html, file))
             })
         };
@@ -5373,7 +5438,10 @@ mod tests {
         assert_eq!(stated["url"], "");
         assert_eq!(stated["mode"], "session");
         assert_eq!(stated["voice"]["durationMs"], length);
-        assert_eq!(stated["voice"]["waveform"].as_array().map(Vec::len), Some(48));
+        assert_eq!(
+            stated["voice"]["waveform"].as_array().map(Vec::len),
+            Some(48)
+        );
         assert_eq!(stated["sizeBytes"], file.size.expect("its size"));
 
         // The file is the clip: it decodes to the length its message says.
@@ -5385,8 +5453,8 @@ mod tests {
             .expect("fetched");
         assert_eq!(Some(written), file.size, "the whole file");
         let bytes = std::fs::read(&saved).expect("saved");
-        let reader = mumble_tauri_lib::engine_api::voice::VoiceClipReader::new(&bytes)
-            .expect("Ogg Opus");
+        let reader =
+            mumble_tauri_lib::engine_api::voice::VoiceClipReader::new(&bytes).expect("Ogg Opus");
         assert_eq!(reader.duration_ms(), length);
 
         // And it plays, silently, at twice the speed, to its end.
@@ -6106,8 +6174,15 @@ mod tests {
             Some("MemberGone"),
             "listed to a member: {listed:?}"
         );
-        assert!(directory_of(&admin).iter().any(|account| account.id == gone_id));
-        let role = admin.roles().into_iter().find(|role| role.name.as_ref() == "Wardens");
+        assert!(
+            directory_of(&admin)
+                .iter()
+                .any(|account| account.id == gone_id)
+        );
+        let role = admin
+            .roles()
+            .into_iter()
+            .find(|role| role.name.as_ref() == "Wardens");
         let role = role.expect("the administrator has the role");
         assert!(role.members.contains(&gone_id));
         assert!(role.color.is_some(), "the role keeps its colour");
@@ -6124,11 +6199,7 @@ mod tests {
                 .any(|event| matches!(event, EngineEvent::Notice(Some(_)))),
             "a refusal is no news"
         );
-        for (engine, dir) in [
-            (admin, admin_dir),
-            (member, member_dir),
-            (guest, guest_dir),
-        ] {
+        for (engine, dir) in [(admin, admin_dir), (member, member_dir), (guest, guest_dir)] {
             engine.shutdown();
             let _ = std::fs::remove_dir_all(dir);
         }
@@ -6168,7 +6239,8 @@ mod tests {
             }
             back
         };
-        let named = |acl: &Acl, name: &str| acl.groups.iter().any(|group| group.name.as_ref() == name);
+        let named =
+            |acl: &Acl, name: &str| acl.groups.iter().any(|group| group.name.as_ref() == name);
         let mut rules = read(&admin);
         let mut keepers = crate::engine::AclGroup::new("Keepers");
         keepers.look.style = Some("neon".into());
@@ -6185,34 +6257,72 @@ mod tests {
             deny: 0,
         });
         let back = write(&admin, rules, &|acl| named(acl, "Keepers"));
-        let made = back.groups.iter().find(|group| group.name.as_ref() == "Keepers");
+        let made = back
+            .groups
+            .iter()
+            .find(|group| group.name.as_ref() == "Keepers");
         let made = made.expect("the role, made").clone();
         assert!(back.rules.iter().any(|rule| {
-            rule.group.as_ref().is_some_and(|group| group.as_ref() == "Keepers") && rule.grant == 0x1_0000
+            rule.group
+                .as_ref()
+                .is_some_and(|group| group.as_ref() == "Keepers")
+                && rule.grant == 0x1_0000
         }));
 
         let mut renamed = back.clone();
-        for group in renamed.groups.iter_mut().filter(|group| group.name.as_ref() == "Keepers") {
+        for group in renamed
+            .groups
+            .iter_mut()
+            .filter(|group| group.name.as_ref() == "Keepers")
+        {
             group.name = "Wardens".into();
         }
         for rule in renamed.rules.iter_mut().filter(|rule| {
-            rule.group.as_ref().is_some_and(|group| group.as_ref() == "Keepers")
+            rule.group
+                .as_ref()
+                .is_some_and(|group| group.as_ref() == "Keepers")
         }) {
             rule.group = Some("Wardens".into());
         }
         let back = write(&admin, renamed, &|acl| named(acl, "Wardens"));
-        assert!(back.groups.iter().all(|group| group.name.as_ref() != "Keepers"), "not beside the old");
-        assert!(back.groups.iter().any(|group| group.name.as_ref() == "Wardens"));
+        assert!(
+            back.groups
+                .iter()
+                .all(|group| group.name.as_ref() != "Keepers"),
+            "not beside the old"
+        );
+        assert!(
+            back.groups
+                .iter()
+                .any(|group| group.name.as_ref() == "Wardens")
+        );
 
         let mut gone = back.clone();
         gone.groups.retain(|group| group.name.as_ref() != "Wardens");
-        gone.rules.retain(|rule| !rule.group.as_ref().is_some_and(|group| group.as_ref() == "Wardens"));
+        gone.rules.retain(|rule| {
+            !rule
+                .group
+                .as_ref()
+                .is_some_and(|group| group.as_ref() == "Wardens")
+        });
         let back = write(&admin, gone, &|acl| !named(acl, "Wardens"));
-        assert!(back.groups.iter().all(|group| group.name.as_ref() != "Wardens"), "deleted");
+        assert!(
+            back.groups
+                .iter()
+                .all(|group| group.name.as_ref() != "Wardens"),
+            "deleted"
+        );
         // How it is drawn, last: Starling keeps none of it today (reported).
-        assert_eq!(made.look.style.as_ref().map(ToString::to_string).as_deref(), Some("neon"));
         assert_eq!(
-            made.look.metadata.get("motto").map(ToString::to_string).as_deref(),
+            made.look.style.as_ref().map(ToString::to_string).as_deref(),
+            Some("neon")
+        );
+        assert_eq!(
+            made.look
+                .metadata
+                .get("motto")
+                .map(ToString::to_string)
+                .as_deref(),
             Some("keep")
         );
         assert!(made.look.color.is_some(), "the colour kept by the server");

@@ -79,14 +79,19 @@ fn a_share_in_the_channel_comes_on_the_stage_with_its_live_mark(cx: &mut TestApp
     assert!(cx.debug_bounds("stage").is_some());
     assert!(cx.debug_bounds("stage-caption").is_some());
     assert!(cx.debug_bounds("live-badge").is_some(), "on Rin's row");
-    assert!(cx.debug_bounds("stage-strip").is_none(), "one share: no strip");
+    assert!(
+        cx.debug_bounds("stage-strip").is_none(),
+        "one share: no strip"
+    );
     shell.read_with(cx, |shell, _| {
         assert!(shell.stage.feeds.contains_key(&RIN), "watched at once");
     });
     wait_for_picture(&shell, RIN, cx);
     // The next frame goes into the picture already on screen.
     let drawn = |cx: &mut VisualTestContext| {
-        shell.read_with(cx, |shell, _| shell.stage.feeds[&RIN].main().screen.borrow().drawn)
+        shell.read_with(cx, |shell, _| {
+            shell.stage.feeds[&RIN].main().screen.borrow().drawn
+        })
     };
     let before = drawn(cx);
     engine.made_up().advance();
@@ -110,20 +115,33 @@ fn several_share_at_once_one_large_and_the_others_in_the_strip(cx: &mut TestAppC
     says(&engine, TORQUE, SignalKind::Start, cx);
     assert_eq!(
         on_stage(&shell, cx),
-        [(RIN, Whose::Theirs), (FLORA, Whose::Theirs), (TORQUE, Whose::Theirs)]
+        [
+            (RIN, Whose::Theirs),
+            (FLORA, Whose::Theirs),
+            (TORQUE, Whose::Theirs)
+        ]
     );
-    assert_eq!(large(&shell, cx), Some(RIN), "the first, until another is picked");
+    assert_eq!(
+        large(&shell, cx),
+        Some(RIN),
+        "the first, until another is picked"
+    );
     for tile in ["stage-tile-0", "stage-tile-1", "stage-tile-2"] {
         assert!(cx.debug_bounds(tile).is_some(), "{tile}");
     }
     click(cx, "stage-tile-2");
     assert_eq!(large(&shell, cx), Some(TORQUE));
-    shell.read_with(cx, |shell, _| assert_eq!(shell.stage.feeds.len(), 3, "all three watched"));
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.stage.feeds.len(), 3, "all three watched")
+    });
     // The one shown large ends: the first is large again.
     says(&engine, TORQUE, SignalKind::Stop, cx);
     assert_eq!(large(&shell, cx), Some(RIN));
     shell.read_with(cx, |shell, _| {
-        assert!(!shell.stage.feeds.contains_key(&TORQUE), "no longer watched");
+        assert!(
+            !shell.stage.feeds.contains_key(&TORQUE),
+            "no longer watched"
+        );
     });
 }
 
@@ -133,12 +151,18 @@ fn a_share_that_ends_leaves_the_stage_and_takes_its_drawings(cx: &mut TestAppCon
     says(&engine, RIN, SignalKind::Start, cx);
     engine.draw_on_share();
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| assert_eq!(shell.stage.shares.strokes.of(1).count(), 2));
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.stage.shares.strokes.of(1).count(), 2)
+    });
     says(&engine, RIN, SignalKind::Stop, cx);
     assert!(on_stage(&shell, cx).is_empty());
     shell.read_with(cx, |shell, _| {
         assert!(shell.stage.feeds.is_empty());
-        assert_eq!(shell.stage.shares.strokes.of(1).count(), 0, "Rin's strokes went with it");
+        assert_eq!(
+            shell.stage.shares.strokes.of(1).count(),
+            0,
+            "Rin's strokes went with it"
+        );
     });
 }
 
@@ -157,7 +181,10 @@ fn a_sharer_who_leaves_the_channel_leaves_the_stage(cx: &mut TestAppContext) {
     assert!(on_stage(&shell, cx).is_empty(), "not in the user's channel");
     shell.read_with(cx, |shell, _| {
         assert!(shell.stage.feeds.is_empty());
-        assert!(shell.stage.shares.is_live(RIN, Some(OWN)), "still sharing, elsewhere");
+        assert!(
+            shell.stage.shares.is_live(RIN, Some(OWN)),
+            "still sharing, elsewhere"
+        );
     });
 }
 
@@ -175,7 +202,9 @@ fn the_fit_is_chosen_on_the_stage_and_in_its_menu(cx: &mut TestAppContext) {
         assert!(shell.stage.menu.is_none(), "taken: put away");
     });
     click(cx, "stage-fit-0");
-    shell.read_with(cx, |shell, _| assert_eq!(shell.stage.shares.fit, Fit::Whole));
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.stage.shares.fit, Fit::Whole)
+    });
 }
 
 #[gpui::test]
@@ -199,7 +228,10 @@ fn ones_own_account_sharing_from_another_device_is_shown_as_ones_own(cx: &mut Te
         assert!(shell.stage.feeds.contains_key(&OWN), "it can be watched");
         assert!(!shell.stage.sharing(), "it is not this device's");
     });
-    assert!(cx.debug_bounds("stage-stop").is_none(), "not stopped from here");
+    assert!(
+        cx.debug_bounds("stage-stop").is_none(),
+        "not stopped from here"
+    );
     // Nor is a second share started here while it runs.
     click(cx, "share-screen");
     shell.read_with(cx, |shell, _| {
@@ -248,7 +280,14 @@ fn a_screen_is_picked_shared_and_stopped(cx: &mut TestAppContext) {
     shell.read_with(cx, |shell, _| {
         let picker = shell.stage.picker.as_ref().expect("open");
         assert!(picker.made_up, "the pattern, not this computer's screens");
-        assert_eq!(picker.sources.as_ref().and_then(|s| s.as_ref().ok()).map(Vec::len), Some(4));
+        assert_eq!(
+            picker
+                .sources
+                .as_ref()
+                .and_then(|s| s.as_ref().ok())
+                .map(Vec::len),
+            Some(4)
+        );
     });
     click(cx, "share-source-1");
     click(cx, "share-quality-0");
@@ -266,14 +305,24 @@ fn a_screen_is_picked_shared_and_stopped(cx: &mut TestAppContext) {
     assert_eq!(started.len(), 1);
     assert_eq!(started[0].sources[0].id, 2, "the second screen");
     assert_eq!(started[0].settings.quality, crate::share::Quality::SD);
-    assert_eq!(on_stage(&shell, cx), [(OWN, Whose::Mine)], "its own preview");
-    assert!(cx.debug_bounds("live-badge").is_some(), "on the user's own row");
+    assert_eq!(
+        on_stage(&shell, cx),
+        [(OWN, Whose::Mine)],
+        "its own preview"
+    );
+    assert!(
+        cx.debug_bounds("live-badge").is_some(),
+        "on the user's own row"
+    );
     shell.read_with(cx, |shell, _| {
         assert!(shell.stage.sharing());
         assert!(shell.stage.picker.is_none());
     });
     click(cx, "stage-stop");
-    assert_eq!(made_up.said().last().map(|said| said.0), Some(SignalKind::Stop));
+    assert_eq!(
+        made_up.said().last().map(|said| said.0),
+        Some(SignalKind::Stop)
+    );
     assert!(on_stage(&shell, cx).is_empty());
     shell.read_with(cx, |shell, _| assert!(!shell.stage.sharing()));
 }
@@ -298,7 +347,8 @@ fn the_picker_takes_a_window_and_a_camera_together_and_its_stream_mode(cx: &mut 
     click(cx, "share-confirm");
     let said = engine.made_up().said();
     assert_eq!(
-        said[0].1, r#"{"v":1,"tracks":[{"mid":"0","content":"screen"},{"mid":"1","content":"camera"}]}"#,
+        said[0].1,
+        r#"{"v":1,"tracks":[{"mid":"0","content":"screen"},{"mid":"1","content":"camera"}]}"#,
         "the window first, then the camera"
     );
     let started = engine.made_up().started();
@@ -345,7 +395,11 @@ fn draw_across(cx: &mut VisualTestContext) {
         Some(MouseButton::Left),
         Modifiers::none(),
     );
-    cx.simulate_mouse_up(point(middle.x + px(40.0), middle.y + px(10.0)), MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(
+        point(middle.x + px(40.0), middle.y + px(10.0)),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
     cx.run_until_parked();
 }
 
@@ -361,13 +415,25 @@ fn a_viewer_draws_on_a_share_and_it_goes_out_as_the_web_client_sends_it(cx: &mut
     let drawn = engine.made_up().drawn();
     let last = drawn.last().expect("sent");
     assert!(last.end, "the stroke's end went out");
-    assert_eq!((last.sender, last.channel, last.colour), (OWN, 1, stroke::COLOURS[2]));
-    let all: Vec<f32> = drawn.iter().flat_map(|packet| packet.points.clone()).collect();
+    assert_eq!(
+        (last.sender, last.channel, last.colour),
+        (OWN, 1, stroke::COLOURS[2])
+    );
+    let all: Vec<f32> = drawn
+        .iter()
+        .flat_map(|packet| packet.points.clone())
+        .collect();
     // Where it began, two moves, and where the pen came up, as the web
     // client sends a stroke: x and y each.
     assert_eq!(all.len(), 8);
-    assert!(all.iter().all(|at| (0.0..=1.0).contains(at)), "fractions of the picture");
-    assert!((all[0] - 0.5).abs() < 0.05 && (all[1] - 0.5).abs() < 0.05, "began in the middle");
+    assert!(
+        all.iter().all(|at| (0.0..=1.0).contains(at)),
+        "fractions of the picture"
+    );
+    assert!(
+        (all[0] - 0.5).abs() < 0.05 && (all[1] - 0.5).abs() < 0.05,
+        "began in the middle"
+    );
     assert!(last.width_frac.is_some_and(|frac| frac > 0.0));
     shell.read_with(cx, |shell, _| {
         assert_eq!(shell.stage.shares.strokes.of(1).count(), 1, "kept here too");
@@ -376,7 +442,9 @@ fn a_viewer_draws_on_a_share_and_it_goes_out_as_the_web_client_sends_it(cx: &mut
     click(cx, "draw-clear");
     let clear = engine.made_up().drawn().last().cloned().expect("sent");
     assert!(clear.clear && !clear.clear_all);
-    shell.read_with(cx, |shell, _| assert_eq!(shell.stage.shares.strokes.of(1).count(), 0));
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.stage.shares.strokes.of(1).count(), 0)
+    });
     click(cx, "stage-draw");
     assert!(shell.read_with(cx, |shell, _| shell.stage.drawing.is_empty()));
 }
@@ -408,17 +476,28 @@ fn the_sharer_sees_what_viewers_draw_and_only_the_sharer_clears_it_all(cx: &mut 
         engine.emit(EngineEvent::Share(Heard::Stroke(stroke_by(sender, id))));
     }
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| assert_eq!(shell.stage.shares.strokes.of(1).count(), 2));
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.stage.shares.strokes.of(1).count(), 2)
+    });
     // A viewer's "clear all" clears only their own.
-    engine.emit(EngineEvent::Share(Heard::Stroke(stroke::clearing(RIN, 1, true))));
+    engine.emit(EngineEvent::Share(Heard::Stroke(stroke::clearing(
+        RIN, 1, true,
+    ))));
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| assert_eq!(shell.stage.shares.strokes.of(1).count(), 1));
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.stage.shares.strokes.of(1).count(), 1)
+    });
     // The sharer's clears everybody's, here and for the channel.
     click(cx, "stage-draw");
     click(cx, "draw-clear");
     let clear = engine.made_up().drawn().last().cloned().expect("sent");
-    assert!(clear.clear && clear.clear_all, "the sharer's clear is everybody's");
-    shell.read_with(cx, |shell, _| assert_eq!(shell.stage.shares.strokes.of(1).count(), 0));
+    assert!(
+        clear.clear && clear.clear_all,
+        "the sharer's clear is everybody's"
+    );
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.stage.shares.strokes.of(1).count(), 0)
+    });
 }
 
 #[gpui::test]
@@ -441,7 +520,9 @@ fn a_frame_is_copied_to_the_clipboard(cx: &mut TestAppContext) {
     // The pattern moves on: the next frame goes into the picture already
     // on screen, and that one, not the first, is what is copied.
     let drawn = |cx: &mut VisualTestContext| {
-        shell.read_with(cx, |shell, _| shell.stage.feeds[&RIN].main().screen.borrow().drawn)
+        shell.read_with(cx, |shell, _| {
+            shell.stage.feeds[&RIN].main().screen.borrow().drawn
+        })
     };
     let before = drawn(cx);
     engine.made_up().advance();
@@ -455,22 +536,32 @@ fn a_frame_is_copied_to_the_clipboard(cx: &mut TestAppContext) {
     }
     assert!(drawn(cx) > before, "the next frame came");
     click(cx, "stage-copy");
-    let copied = cx.read_from_clipboard().expect("something on the clipboard");
+    let copied = cx
+        .read_from_clipboard()
+        .expect("something on the clipboard");
     let image = copied.entries().iter().find_map(|entry| match entry {
         gpui::ClipboardEntry::Image(image) => Some(image.clone()),
         _ => None,
     });
     let image = image.expect("a picture");
     assert_eq!(image.format(), gpui::ImageFormat::Png);
-    let decoded = image::load_from_memory(image.bytes()).expect("a PNG").to_rgba8();
+    let decoded = image::load_from_memory(image.bytes())
+        .expect("a PNG")
+        .to_rgba8();
     let pattern = crate::share::pattern::Pattern::new(decoded.width(), decoded.height());
-    assert_eq!(pattern.read(decoded.as_raw()), Some(RIN * 1000 + 1), "the frame on screen, not the first");
+    assert_eq!(
+        pattern.read(decoded.as_raw()),
+        Some(RIN * 1000 + 1),
+        "the frame on screen, not the first"
+    );
 }
 
 /// The number the pattern on the clipboard carries.
 fn copied_number(cx: &mut VisualTestContext) -> u32 {
     click(cx, "stage-copy");
-    let copied = cx.read_from_clipboard().expect("something on the clipboard");
+    let copied = cx
+        .read_from_clipboard()
+        .expect("something on the clipboard");
     let image = copied
         .entries()
         .iter()
@@ -479,9 +570,13 @@ fn copied_number(cx: &mut VisualTestContext) -> u32 {
             _ => None,
         })
         .expect("a picture");
-    let decoded = image::load_from_memory(image.bytes()).expect("a PNG").to_rgba8();
+    let decoded = image::load_from_memory(image.bytes())
+        .expect("a PNG")
+        .to_rgba8();
     let pattern = crate::share::pattern::Pattern::new(decoded.width(), decoded.height());
-    pattern.read(decoded.as_raw()).expect("the pattern, read back")
+    pattern
+        .read(decoded.as_raw())
+        .expect("the pattern, read back")
 }
 
 #[gpui::test]
@@ -494,7 +589,13 @@ fn the_frame_copied_is_the_one_on_screen_now(cx: &mut TestAppContext) {
     let first = copied_number(cx);
     // A frame of the same size, numbered otherwise, as the stream's next.
     let drawn = |cx: &mut VisualTestContext| {
-        shell.read_with(cx, |shell, _| shell.stage.feeds.get(&RIN).map_or(0, |watched| watched.main().screen.borrow().drawn))
+        shell.read_with(cx, |shell, _| {
+            shell
+                .stage
+                .feeds
+                .get(&RIN)
+                .map_or(0, |watched| watched.main().screen.borrow().drawn)
+        })
     };
     let before = drawn(cx);
     shell.read_with(cx, |shell, _| {
@@ -512,8 +613,16 @@ fn the_frame_copied_is_the_one_on_screen_now(cx: &mut TestAppContext) {
     });
     shell.update(cx, |_, cx| cx.notify());
     cx.run_until_parked();
-    assert_eq!(drawn(cx), before + 1, "the frame was taken into the texture");
-    assert_eq!(copied_number(cx), first.wrapping_add(4242) & 0xffff, "the newest frame, not the first");
+    assert_eq!(
+        drawn(cx),
+        before + 1,
+        "the frame was taken into the texture"
+    );
+    assert_eq!(
+        copied_number(cx),
+        first.wrapping_add(4242) & 0xffff,
+        "the newest frame, not the first"
+    );
 }
 
 #[gpui::test]
@@ -522,13 +631,28 @@ fn the_keyboard_reaches_every_control_of_the_stage_and_the_picker(cx: &mut TestA
     says(&engine, RIN, SignalKind::Start, cx);
     says(&engine, FLORA, SignalKind::Start, cx);
     let reached = walk(cx, 200);
-    for control in ["stage-fit-0", "stage-fit-1", "stage-fit-2", "stage-copy", "stage-draw", "stage-more", "stage-whole", "share-screen"] {
-        assert!(reached.iter().any(|at| at == control), "Tab never reached {control}: {reached:?}");
+    for control in [
+        "stage-fit-0",
+        "stage-fit-1",
+        "stage-fit-2",
+        "stage-copy",
+        "stage-draw",
+        "stage-more",
+        "stage-whole",
+        "share-screen",
+    ] {
+        assert!(
+            reached.iter().any(|at| at == control),
+            "Tab never reached {control}: {reached:?}"
+        );
     }
     click(cx, "stage-draw");
     let reached = walk(cx, 200);
     for control in ["draw-colour-0", "draw-colour-6", "draw-width", "draw-clear"] {
-        assert!(reached.iter().any(|at| at == control), "Tab never reached {control}");
+        assert!(
+            reached.iter().any(|at| at == control),
+            "Tab never reached {control}"
+        );
     }
     click(cx, "stage-draw");
     says(&engine, RIN, SignalKind::Stop, cx);
@@ -537,10 +661,22 @@ fn the_keyboard_reaches_every_control_of_the_stage_and_the_picker(cx: &mut TestA
     click(cx, "share-mode");
     let reached = walk(cx, 60);
     for control in [
-        "share-tab-0", "share-tab-2", "share-source-0", "share-quality-1", "share-mode", "share-preset-0",
-        "share-size-3", "share-rate-2", "share-audio", "share-cancel", "share-confirm",
+        "share-tab-0",
+        "share-tab-2",
+        "share-source-0",
+        "share-quality-1",
+        "share-mode",
+        "share-preset-0",
+        "share-size-3",
+        "share-rate-2",
+        "share-audio",
+        "share-cancel",
+        "share-confirm",
     ] {
-        assert!(reached.iter().any(|at| at == control), "Tab never reached {control}: {reached:?}");
+        assert!(
+            reached.iter().any(|at| at == control),
+            "Tab never reached {control}: {reached:?}"
+        );
     }
 }
 

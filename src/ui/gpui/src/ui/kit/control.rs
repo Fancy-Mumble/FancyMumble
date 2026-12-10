@@ -33,8 +33,29 @@ pub(crate) struct MenuItem {
     /// Drawn in the measures of the web UI's sheet over the dock: larger
     /// words, more room round them, as tall as they make it.
     roomy: bool,
+    /// Drawn in the measures of the web UI's context menus, compact or not:
+    /// see [`MenuItem::context`].
+    context: Option<bool>,
+    /// In the muted ink, as the web UI draws a menu's administrative rows.
+    quiet: bool,
     height: f32,
     on_click: Option<OnClick>,
+}
+
+/// The words of a context menu's row, and the line they take: the web UI's
+/// `MuiMenuItem`, 12.5px on its body's 1.55.
+const CONTEXT_TEXT: f32 = 12.5;
+const CONTEXT_LINE: f32 = CONTEXT_TEXT * 1.55;
+
+/// The room above and below a context menu's words: 8px, or 7px in the
+/// compact rows of a message's menu and the stage's.
+fn context_pad(compact: bool) -> f32 {
+    if compact { 7.0 } else { 8.0 }
+}
+
+/// How tall a context menu's row is.
+fn context_row_height(compact: bool) -> f32 {
+    CONTEXT_LINE + 2.0 * context_pad(compact)
 }
 
 impl MenuItem {
@@ -50,9 +71,27 @@ impl MenuItem {
             ticked: false,
             selected: false,
             roomy: false,
+            context: None,
+            quiet: false,
             height: 30.0,
             on_click: None,
         }
+    }
+
+    /// In the measures of the web UI's context menus: 12.5px words, 8px
+    /// above and below them and 10px beside, 9px between them and the
+    /// glyph they lead with. `compact` is the rows of a message's menu and
+    /// the stage's: 7px above and below, on the small corner.
+    pub(crate) fn context(mut self, compact: bool) -> Self {
+        self.context = Some(compact);
+        self
+    }
+
+    /// In the muted ink, words and glyph: a row that leaves for somewhere
+    /// else to do its work, as the web UI draws a channel's administration.
+    pub(crate) fn quiet(mut self, quiet: bool) -> Self {
+        self.quiet = quiet;
+        self
     }
 
     /// What the tests call it.
@@ -151,6 +190,13 @@ impl RenderOnce for MenuItem {
                         .line_height(px(20.925))
                         .when(self.hint.is_some(), Styled::items_start)
                         .when(self.hint.is_none(), Styled::items_center)
+                } else if let Some(compact) = self.context {
+                    row.h(px(context_row_height(compact)))
+                        .items_center()
+                        .gap(px(9.0))
+                        .px(px(10.0))
+                        .text_size(px(CONTEXT_TEXT))
+                        .line_height(px(CONTEXT_LINE))
                 } else {
                     row.h(px(self.height))
                         .items_center()
@@ -159,8 +205,15 @@ impl RenderOnce for MenuItem {
                         .text_size(px(13.0))
                 }
             })
-            .rounded(theme.skin.radius_md)
+            .rounded(if self.context == Some(true) {
+                theme.skin.radius_sm
+            } else {
+                theme.skin.radius_md
+            })
             .cursor_pointer()
+            .when(self.quiet && !self.danger, |row| {
+                row.text_color(theme.c.muted)
+            })
             .when(self.danger, |row| row.text_color(theme.c.bad))
             .map(|row| {
                 if self.selected {

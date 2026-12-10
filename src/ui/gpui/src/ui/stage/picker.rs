@@ -57,7 +57,10 @@ impl Picker {
         let made_up = media.made_up();
         let listing = cx.spawn(async move |shell, cx| {
             let lister = Arc::clone(&media);
-            let sources = cx.background_executor().spawn(async move { lister.sources() }).await;
+            let sources = cx
+                .background_executor()
+                .spawn(async move { lister.sources() })
+                .await;
             let listed = sources.clone().unwrap_or_default();
             let taken = shell.update(cx, |shell, cx| {
                 if let Some(picker) = shell.stage.picker.as_mut() {
@@ -75,8 +78,14 @@ impl Picker {
             tab: SourceKind::Screen,
             sources: None,
             thumbnails: HashMap::new(),
-            display: sources.iter().find(|s| s.kind != SourceKind::Device).cloned(),
-            device: sources.iter().find(|s| s.kind == SourceKind::Device).cloned(),
+            display: sources
+                .iter()
+                .find(|s| s.kind != SourceKind::Device)
+                .cloned(),
+            device: sources
+                .iter()
+                .find(|s| s.kind == SourceKind::Device)
+                .cloned(),
             settings,
             mode_open: false,
             made_up,
@@ -86,7 +95,11 @@ impl Picker {
 
     /// What is picked, the screen or window first: its track comes first.
     pub(crate) fn picked(&self) -> Vec<Source> {
-        self.display.iter().chain(self.device.iter()).cloned().collect()
+        self.display
+            .iter()
+            .chain(self.device.iter())
+            .cloned()
+            .collect()
     }
 
     /// Pick `source`, or put it back if it was picked.
@@ -124,7 +137,9 @@ async fn read_thumbnails(
                 return false;
             };
             if let Some(thumbnail) = thumbnail {
-                let _ = picker.thumbnails.insert((source.kind, source.id), thumbnail);
+                let _ = picker
+                    .thumbnails
+                    .insert((source.kind, source.id), thumbnail);
             }
             cx.notify();
             true
@@ -139,14 +154,21 @@ const TABS: [SourceKind; 3] = [SourceKind::Screen, SourceKind::Window, SourceKin
 
 /// The picker over the window.
 pub(super) fn render(picker: &Picker, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement {
-    let tab = TABS.iter().position(|kind| *kind == picker.tab).unwrap_or(0);
-    let tabs = Segmented::new("share-tab", [t!("Entire Screen"), t!("Window"), t!("Device")], tab)
-        .on_choose(cx.listener(|shell, at: &usize, _, cx| {
-            if let Some(picker) = shell.stage.picker.as_mut() {
-                picker.tab = TABS[*at];
-            }
-            cx.notify();
-        }));
+    let tab = TABS
+        .iter()
+        .position(|kind| *kind == picker.tab)
+        .unwrap_or(0);
+    let tabs = Segmented::new(
+        "share-tab",
+        [t!("Entire Screen"), t!("Window"), t!("Device")],
+        tab,
+    )
+    .on_choose(cx.listener(|shell, at: &usize, _, cx| {
+        if let Some(picker) = shell.stage.picker.as_mut() {
+            picker.tab = TABS[*at];
+        }
+        cx.notify();
+    }));
     Dialog::new("share-picker")
         .title(t!("Choose what to share"))
         .w(px(760.0))
@@ -160,7 +182,9 @@ pub(super) fn render(picker: &Picker, theme: &Theme, cx: &mut Context<Shell>) ->
                 div()
                     .text_size(px(12.0))
                     .text_color(theme.c.muted)
-                    .child(t!("This computer's screens are not offered in this run: the test pattern is.")),
+                    .child(t!(
+                        "This computer's screens are not offered in this run: the test pattern is."
+                    )),
             )
         })
         .child(grid(picker, theme, cx))
@@ -184,10 +208,18 @@ fn grid(picker: &Picker, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement {
     };
     let sources = match &picker.sources {
         None => return said(t!("Finding your screens and windows…")),
-        Some(Err(why)) => return said(t!("Could not list screens and windows: {{detail}}", detail = why)),
+        Some(Err(why)) => {
+            return said(t!(
+                "Could not list screens and windows: {{detail}}",
+                detail = why
+            ));
+        }
         Some(Ok(sources)) => sources,
     };
-    let of_tab: Vec<&Source> = sources.iter().filter(|source| source.kind == picker.tab).collect();
+    let of_tab: Vec<&Source> = sources
+        .iter()
+        .filter(|source| source.kind == picker.tab)
+        .collect();
     if of_tab.is_empty() {
         return said(if picker.tab == SourceKind::Device {
             t!("No camera found.")
@@ -200,19 +232,28 @@ fn grid(picker: &Picker, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement {
         .enumerate()
         .map(|(at, source)| card(picker, source, at, theme, cx))
         .collect();
-    crate::ui::kit::ScrollArea::div("share-sources", div()
-        .id("share-sources")
-        .max_h(px(420.0))
-        .overflow_y_scroll()
-        .grid()
-        .grid_cols(2)
-        .gap(px(10.0))
-        .children(cards))
-        .into_any_element()
+    crate::ui::kit::ScrollArea::div(
+        "share-sources",
+        div()
+            .id("share-sources")
+            .max_h(px(420.0))
+            .overflow_y_scroll()
+            .grid()
+            .grid_cols(2)
+            .gap(px(10.0))
+            .children(cards),
+    )
+    .into_any_element()
 }
 
 /// One source: its picture, its kind and its title.
-fn card(picker: &Picker, source: &Source, at: usize, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement {
+fn card(
+    picker: &Picker,
+    source: &Source,
+    at: usize,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
     let picked = picker.display.as_ref() == Some(source) || picker.device.as_ref() == Some(source);
     let glyph = match source.kind {
         SourceKind::Screen => "monitor",
@@ -232,9 +273,12 @@ fn card(picker: &Picker, source: &Source, at: usize, theme: &Theme, cx: &mut Con
         .justify_center()
         .map(|well| match thumbnail {
             Some(thumbnail) => well.child(
-                img(crate::pictures::shown(&thumbnail, crate::pictures::Fit::Tile))
-                    .size_full()
-                    .object_fit(gpui::ObjectFit::Contain),
+                img(crate::pictures::shown(
+                    &thumbnail,
+                    crate::pictures::Fit::Tile,
+                ))
+                .size_full()
+                .object_fit(gpui::ObjectFit::Contain),
             ),
             None => well.child(icon(glyph, 32.0, theme.c.dim)),
         });
@@ -303,21 +347,31 @@ fn chosen(picker: &Picker, theme: &Theme) -> Option<AnyElement> {
 /// The quality, the stream mode, and the way out.
 fn footer(picker: &Picker, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement {
     const PRESETS: [Quality; 3] = [Quality::SD, Quality::HD, Quality::SOURCE];
-    let preset = PRESETS.iter().position(|quality| *quality == picker.settings.quality);
+    let preset = PRESETS
+        .iter()
+        .position(|quality| *quality == picker.settings.quality);
     let count = picker.picked().len();
-    let share_words = if count == 2 { t!("Share both") } else { t!("Share") };
+    let share_words = if count == 2 {
+        t!("Share both")
+    } else {
+        t!("Share")
+    };
     div()
         .flex()
         .items_center()
         .gap(px(10.0))
         .child(
-            Segmented::new("share-quality", ["SD", "HD", "Source"], preset.unwrap_or(usize::MAX))
-                .on_choose(cx.listener(|shell, at: &usize, _, cx| {
-                    if let Some(picker) = shell.stage.picker.as_mut() {
-                        picker.settings.quality = PRESETS[*at];
-                    }
-                    cx.notify();
-                })),
+            Segmented::new(
+                "share-quality",
+                ["SD", "HD", "Source"],
+                preset.unwrap_or(usize::MAX),
+            )
+            .on_choose(cx.listener(|shell, at: &usize, _, cx| {
+                if let Some(picker) = shell.stage.picker.as_mut() {
+                    picker.settings.quality = PRESETS[*at];
+                }
+                cx.notify();
+            })),
         )
         .child(
             Button::new("share-mode", t!("Stream Mode"))
@@ -330,11 +384,16 @@ fn footer(picker: &Picker, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement
                 })),
         )
         .child(div().flex_1())
-        .child(div().text_size(px(11.0)).text_color(theme.c.dim).child(format!(
-            "{} · {} fps",
-            Quality::size_name(picker.settings.quality.longest),
-            picker.settings.quality.fps
-        )))
+        .child(
+            div()
+                .text_size(px(11.0))
+                .text_color(theme.c.dim)
+                .child(format!(
+                    "{} · {} fps",
+                    Quality::size_name(picker.settings.quality.longest),
+                    picker.settings.quality.fps
+                )),
+        )
         .child(
             Button::new("share-cancel", t!("Cancel"))
                 .on_click(cx.listener(|shell, _, _, cx| shell.close_share_picker(cx))),
@@ -353,7 +412,9 @@ fn mode(picker: &Picker, cx: &mut Context<Shell>) -> AnyElement {
     let quality = picker.settings.quality;
     let presets = [Quality::GAMING, Quality::TEXT];
     let preset = presets.iter().position(|each| *each == quality);
-    let size = Quality::SIZES.iter().position(|each| *each == quality.longest);
+    let size = Quality::SIZES
+        .iter()
+        .position(|each| *each == quality.longest);
     let rate = Quality::RATES.iter().position(|each| *each == quality.fps);
     div()
         .debug_selector(|| "share-mode-settings".to_owned())
@@ -361,8 +422,14 @@ fn mode(picker: &Picker, cx: &mut Context<Shell>) -> AnyElement {
         .flex_col()
         .gap(px(8.0))
         .child(
-            Segmented::new("share-preset", [t!("Gaming"), t!("Screenshare")], preset.unwrap_or(usize::MAX))
-                .on_choose(set(cx, |quality, at| *quality = [Quality::GAMING, Quality::TEXT][at])),
+            Segmented::new(
+                "share-preset",
+                [t!("Gaming"), t!("Screenshare")],
+                preset.unwrap_or(usize::MAX),
+            )
+            .on_choose(set(cx, |quality, at| {
+                *quality = [Quality::GAMING, Quality::TEXT][at]
+            })),
         )
         .child(
             Segmented::new(
@@ -381,14 +448,17 @@ fn mode(picker: &Picker, cx: &mut Context<Shell>) -> AnyElement {
             .on_choose(set(cx, |quality, at| quality.fps = Quality::RATES[at])),
         )
         .child(
-            SwitchRow::new("share-audio", t!("Share Stream Audio"), picker.settings.audio).on_click(
-                cx.listener(|shell, _, _, cx| {
-                    if let Some(picker) = shell.stage.picker.as_mut() {
-                        picker.settings.audio = !picker.settings.audio && !picker.made_up;
-                    }
-                    cx.notify();
-                }),
-            ),
+            SwitchRow::new(
+                "share-audio",
+                t!("Share Stream Audio"),
+                picker.settings.audio,
+            )
+            .on_click(cx.listener(|shell, _, _, cx| {
+                if let Some(picker) = shell.stage.picker.as_mut() {
+                    picker.settings.audio = !picker.settings.audio && !picker.made_up;
+                }
+                cx.notify();
+            })),
         )
         .into_any_element()
 }

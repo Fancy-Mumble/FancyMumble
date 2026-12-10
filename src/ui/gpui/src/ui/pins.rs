@@ -147,22 +147,25 @@ pub(super) fn render(
     let body = if shell.pins.is_empty() {
         nothing_pinned(theme).into_any_element()
     } else {
-        crate::ui::kit::ScrollArea::div("pins-list", div()
-            .id("pins-list")
-            .p(px(6.0))
-            .max_h(px(420.0))
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .gap(px(2.0))
-            .children(
-                shell
-                    .pins
-                    .iter()
-                    .enumerate()
-                    .map(|(at, pin)| pin_row(pin, at, now_ms, theme, cx)),
-            ))
-            .into_any_element()
+        crate::ui::kit::ScrollArea::div(
+            "pins-list",
+            div()
+                .id("pins-list")
+                .p(px(6.0))
+                .max_h(px(420.0))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .children(
+                    shell
+                        .pins
+                        .iter()
+                        .enumerate()
+                        .map(|(at, pin)| pin_row(pin, at, now_ms, theme, cx)),
+                ),
+        )
+        .into_any_element()
     };
     // The sheet is the list; what holds it is what knows where it hangs
     // and when a press landed outside it.

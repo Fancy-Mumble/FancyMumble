@@ -450,14 +450,20 @@ fn a_ban_list_the_server_refuses_is_said_and_the_servers_list_shown(cx: &mut Tes
     click(cx, "ban-reason");
     cx.simulate_keystrokes("ctrl-a f l o o d i n g");
     // The right to ban is taken away while the page is open.
-    engine.alter_channel(0, |channel| channel.rights = Rights::only(&[Right::REGISTER]));
+    engine.alter_channel(0, |channel| {
+        channel.rights = Rights::only(&[Right::REGISTER])
+    });
     cx.run_until_parked();
     click(cx, "bans-save");
     shell.read_with(cx, |shell, _| {
         let bans = shell.bans_page().expect("the page");
         let refusal = bans.refusal.as_ref().expect("the server's words");
         assert!(refusal.contains("ban list"), "{refusal}");
-        assert_eq!(bans.bans[0].reason.as_ref(), "spam", "the server's list, as it was");
+        assert_eq!(
+            bans.bans[0].reason.as_ref(),
+            "spam",
+            "the server's list, as it was"
+        );
         assert!(!bans.dirty && !bans.saving);
     });
     assert!(cx.debug_bounds("bans-refusal").is_some());
@@ -469,7 +475,13 @@ fn words(name: &gpui::SharedString) -> &str {
 }
 
 /// The settings, on the Roles page, as a click on its entry opens them.
-fn roles_page(cx: &mut TestAppContext) -> (Entity<Shell>, std::sync::Arc<DemoEngine>, &mut VisualTestContext) {
+fn roles_page(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<Shell>,
+    std::sync::Arc<DemoEngine>,
+    &mut VisualTestContext,
+) {
     let (shell, engine, cx) = shell(cx);
     cx.simulate_keystrokes("ctrl-,");
     click(cx, "admin-roles");
@@ -495,7 +507,11 @@ fn roles_open_as_a_page_listing_the_roots_groups(cx: &mut TestAppContext) {
     shell.read_with(cx, |shell, _| {
         assert_eq!(shell.admin_page(), Some(AdminPage::Roles));
         let page = shell.roles_page().expect("the page");
-        let names: Vec<_> = page.listed("").iter().map(|role| role.name.to_string()).collect();
+        let names: Vec<_> = page
+            .listed("")
+            .iter()
+            .map(|role| role.name.to_string())
+            .collect();
         assert_eq!(names, ["moderators"]);
     });
     click(cx, "role-row-0");
@@ -535,15 +551,26 @@ fn a_role_is_made_renamed_coloured_and_styled_and_saved_whole(cx: &mut TestAppCo
         .expect("the new role, renamed");
     assert_eq!(wardens.look.color.as_ref().map(words), Some("#5865f2"));
     assert_eq!(wardens.look.style.as_ref().map(words), Some("neon"));
-    assert!(acl.groups.iter().any(|group| group.name.as_ref() == "moderators"), "the others kept");
+    assert!(
+        acl.groups
+            .iter()
+            .any(|group| group.name.as_ref() == "moderators"),
+        "the others kept"
+    );
     // Read back: what the server holds, nothing waiting.
     shell.read_with(cx, |shell, _| {
         let page = shell.roles_page().expect("the page");
         assert!(!page.dirty);
-        assert_eq!(page.role().map(|role| role.name.to_string()), Some("Wardens".to_owned()));
+        assert_eq!(
+            page.role().map(|role| role.name.to_string()),
+            Some("Wardens".to_owned())
+        );
     });
     let held = Engine::roles(engine.as_ref());
-    assert!(held.iter().any(|role| role.name.as_ref() == "Wardens" && role.color.is_some()));
+    assert!(
+        held.iter()
+            .any(|role| role.name.as_ref() == "Wardens" && role.color.is_some())
+    );
 }
 
 #[gpui::test]
@@ -554,7 +581,11 @@ fn what_a_role_grants_is_its_own_rule_on_the_root(cx: &mut TestAppContext) {
     click(cx, "grant-kick");
     shell.read_with(cx, |shell, _| {
         let page = shell.roles_page().expect("the page");
-        assert_eq!(page.rule().map(|rule| rule.grant), Some(0x1_0000), "made by the first switch");
+        assert_eq!(
+            page.rule().map(|rule| rule.grant),
+            Some(0x1_0000),
+            "made by the first switch"
+        );
     });
     click(cx, "grant-kick");
     click(cx, "grant-ban");
@@ -591,7 +622,9 @@ fn a_roles_members_are_added_by_name_taken_out_and_its_inheritance_set(cx: &mut 
     assert_eq!(moderators.added, [105]);
     assert_eq!(moderators.removed, [121], "kept out, by number");
     assert!(!moderators.inherit);
-    shell.read_with(cx, |shell, _| assert!(!shell.roles_page().expect("the page").dirty));
+    shell.read_with(cx, |shell, _| {
+        assert!(!shell.roles_page().expect("the page").dirty)
+    });
 }
 
 #[gpui::test]
@@ -603,13 +636,27 @@ fn a_role_is_deleted_with_its_rule(cx: &mut TestAppContext) {
     click(cx, "role-save");
     // Saved, the editor stays on the role: the list is not drawn (GPUI
     // 0.2.2 kept its rows' last bounds, and a press there did nothing).
-    assert!(cx.debug_bounds("role-row-0").is_none(), "still in the editor");
+    assert!(
+        cx.debug_bounds("role-row-0").is_none(),
+        "still in the editor"
+    );
     click(cx, "role-delete");
     let acl = written_root(&engine);
-    assert!(acl.groups.iter().all(|group| group.name.as_ref() != "moderators"));
-    assert!(acl.rules.iter().all(|rule| rule.group.as_ref().map(words) != Some("moderators")));
+    assert!(
+        acl.groups
+            .iter()
+            .all(|group| group.name.as_ref() != "moderators")
+    );
+    assert!(
+        acl.rules
+            .iter()
+            .all(|rule| rule.group.as_ref().map(words) != Some("moderators"))
+    );
     shell.read_with(cx, |shell, _| {
-        assert!(shell.roles_page().expect("the page").editing.is_none(), "back to the list");
+        assert!(
+            shell.roles_page().expect("the page").editing.is_none(),
+            "back to the list"
+        );
     });
 }
 
@@ -665,14 +712,23 @@ fn a_roles_icon_is_set_shown_and_taken_away_within_the_servers_limit(cx: &mut Te
     // A picture file wider than it is tall: its middle, square, is taken.
     let mut file = Vec::new();
     image::RgbaImage::from_pixel(300, 200, image::Rgba([90, 160, 220, 255]))
-        .write_to(&mut std::io::Cursor::new(&mut file), image::ImageFormat::Png)
+        .write_to(
+            &mut std::io::Cursor::new(&mut file),
+            image::ImageFormat::Png,
+        )
         .expect("a picture file");
     let icon = crate::picture::role_icon(&file).expect("an icon");
     shell.update(cx, |shell, cx| shell.icon_role(Some(icon.clone()), cx));
     shell.read_with(cx, |shell, _| {
         let page = shell.roles_page().expect("the page");
-        assert!(page.form.as_ref().expect("the fields").icon.is_some(), "drawn");
-        assert_eq!(page.role().and_then(|role| role.look.icon.as_deref()), Some(&icon[..]));
+        assert!(
+            page.form.as_ref().expect("the fields").icon.is_some(),
+            "drawn"
+        );
+        assert_eq!(
+            page.role().and_then(|role| role.look.icon.as_deref()),
+            Some(&icon[..])
+        );
     });
     assert!(cx.debug_bounds("role-icon-remove").is_some());
     click(cx, "role-save");
@@ -694,7 +750,11 @@ fn a_roles_icon_is_set_shown_and_taken_away_within_the_servers_limit(cx: &mut Te
 fn acl_page_on<'a>(
     id: &'static str,
     cx: &'a mut TestAppContext,
-) -> (Entity<Shell>, std::sync::Arc<DemoEngine>, &'a mut VisualTestContext) {
+) -> (
+    Entity<Shell>,
+    std::sync::Arc<DemoEngine>,
+    &'a mut VisualTestContext,
+) {
     let (shell, engine, cx) = shell(cx);
     right_click(cx, id);
     click(cx, "menu-Permissions…");
@@ -732,7 +792,10 @@ fn a_channels_permissions_open_as_a_page_on_that_channel(cx: &mut TestAppContext
     });
     click(cx, "acl-branch-0");
     shell.read_with(cx, |shell, _| {
-        assert!(!shell.acl_page().expect("the page").expanded.contains(&0), "closed");
+        assert!(
+            !shell.acl_page().expect("the page").expanded.contains(&0),
+            "closed"
+        );
     });
 }
 
@@ -742,7 +805,9 @@ fn a_rule_is_changed_in_its_card_and_the_rules_saved_whole(cx: &mut TestAppConte
     // The parent's rule cannot be changed.
     click(cx, "acl-rule-0");
     click(cx, "acl-allow-40");
-    shell.read_with(cx, |shell, _| assert!(!shell.acl_page().expect("the page").dirty));
+    shell.read_with(cx, |shell, _| {
+        assert!(!shell.acl_page().expect("the page").dirty)
+    });
     // The channel's own: speak allowed, enter denied, not for sub-channels.
     click(cx, "acl-rule-1");
     click(cx, "acl-allow-8");
@@ -797,8 +862,16 @@ fn a_channels_groups_are_made_named_and_filled_by_name_or_number(cx: &mut TestAp
         .expect("the new group, named");
     assert_eq!((&wardens.added, &wardens.removed), (&vec![102], &vec![103]));
     assert!(!wardens.inheritable);
-    assert!(saved.groups.iter().any(|group| group.name.as_ref() == "moderators"), "the parent's kept");
-    shell.read_with(cx, |shell, _| assert!(!shell.acl_page().expect("the page").dirty));
+    assert!(
+        saved
+            .groups
+            .iter()
+            .any(|group| group.name.as_ref() == "moderators"),
+        "the parent's kept"
+    );
+    shell.read_with(cx, |shell, _| {
+        assert!(!shell.acl_page().expect("the page").dirty)
+    });
 }
 
 #[gpui::test]
@@ -826,20 +899,28 @@ fn the_tree_is_narrowed_and_a_channel_deleted_from_its_menu(cx: &mut TestAppCont
     // Rules of their own: every channel's rules are asked for.
     click(cx, "acl-own-rules");
     shell.read_with(cx, |shell, _| {
-        assert!(shell.acl_page().expect("the page").own_rules.len() >= 4, "each channel's, read");
+        assert!(
+            shell.acl_page().expect("the page").own_rules.len() >= 4,
+            "each channel's, read"
+        );
     });
     click(cx, "acl-own-rules");
     right_click(cx, "acl-channel-3");
     click(cx, "menu-acl-delete");
     click(cx, "prompt-ok");
-    assert_eq!(engine.actions().last(), Some(&Action::DeleteChannel { channel: 3 }));
+    assert_eq!(
+        engine.actions().last(),
+        Some(&Action::DeleteChannel { channel: 3 })
+    );
 }
 
 #[gpui::test]
 fn the_acl_page_is_offered_only_to_who_may_write_a_channels_rules(cx: &mut TestAppContext) {
     let (shell, engine, cx) = shell(cx);
     for id in 0..=3 {
-        engine.alter_channel(id, |channel| channel.rights = Rights::only(&[Right::REGISTER]));
+        engine.alter_channel(id, |channel| {
+            channel.rights = Rights::only(&[Right::REGISTER])
+        });
     }
     cx.run_until_parked();
     shell.update(cx, |shell, cx| {
@@ -859,7 +940,13 @@ fn the_acl_page_is_reached_from_the_keyboard(cx: &mut TestAppContext) {
             reached.push(id);
         }
     }
-    for wanted in ["acl-channel-1", "acl-inherit", "acl-add-rule", "acl-rule-1", "acl-hide-empty"] {
+    for wanted in [
+        "acl-channel-1",
+        "acl-inherit",
+        "acl-add-rule",
+        "acl-rule-1",
+        "acl-hide-empty",
+    ] {
         assert!(
             reached.iter().any(|id| id.contains(wanted)),
             "Tab never reached `{wanted}`: {reached:?}"

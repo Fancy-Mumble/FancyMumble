@@ -134,11 +134,14 @@ impl Wanted {
     /// It is drawn now, laid `fit` in a room `width` by `height` device
     /// pixels, and wanted at `rate` frames a second.
     pub(crate) fn drawn(&self, width: u32, height: u32, rate: u32, fit: Fit) {
-        self.size
-            .store(u64::from(width) << 32 | u64::from(height), Ordering::Relaxed);
+        self.size.store(
+            u64::from(width) << 32 | u64::from(height),
+            Ordering::Relaxed,
+        );
         self.rate.store(rate.max(1), Ordering::Relaxed);
         let place = Fit::ALL.iter().position(|each| *each == fit).unwrap_or(0);
-        self.fit.store(u32::try_from(place).unwrap_or(0), Ordering::Relaxed);
+        self.fit
+            .store(u32::try_from(place).unwrap_or(0), Ordering::Relaxed);
         let at = u64::try_from(self.since.elapsed().as_millis()).unwrap_or(u64::MAX);
         self.drawn.store(at.max(1), Ordering::Relaxed);
     }
@@ -246,7 +249,11 @@ mod tests {
         let wanted = Wanted::new();
         assert!(!wanted.in_sight(), "never drawn");
         assert_eq!(wanted.size(), None);
-        assert_eq!(wanted.size_for((1920, 1080)), (1920, 1080), "as sent, until drawn");
+        assert_eq!(
+            wanted.size_for((1920, 1080)),
+            (1920, 1080),
+            "as sent, until drawn"
+        );
         wanted.drawn(320, 180, 5, Fit::Whole);
         assert!(wanted.in_sight());
         assert_eq!(wanted.size(), Some((320, 180)));
@@ -261,7 +268,11 @@ mod tests {
         wanted.drawn(800, 600, 30, Fit::Fill);
         assert_eq!(wanted.size_for((1920, 1080)), (1067, 600));
         wanted.drawn(800, 600, 30, Fit::Actual);
-        assert_eq!(wanted.size_for((1920, 1080)), (1920, 1080), "pixel for pixel");
+        assert_eq!(
+            wanted.size_for((1920, 1080)),
+            (1920, 1080),
+            "pixel for pixel"
+        );
         wanted.drawn(3000, 2000, 30, Fit::Whole);
         assert_eq!(wanted.size_for((1280, 720)), (1280, 720), "not enlarged");
     }
@@ -275,7 +286,13 @@ mod tests {
             .count();
         assert_eq!(times, 10, "ten of sixty frames a second");
         assert!(pace.due(30, start + Duration::from_secs(5)));
-        assert!(!pace.due(30, start + Duration::from_secs(5) + Duration::from_millis(10)));
-        assert!(pace.due(30, start + Duration::from_secs(5) + Duration::from_millis(30)));
+        assert!(!pace.due(
+            30,
+            start + Duration::from_secs(5) + Duration::from_millis(10)
+        ));
+        assert!(pace.due(
+            30,
+            start + Duration::from_secs(5) + Duration::from_millis(30)
+        ));
     }
 }

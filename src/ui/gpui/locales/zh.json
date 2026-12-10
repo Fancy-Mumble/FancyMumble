@@ -25,7 +25,11 @@
   "Out of stock": "缺货",
   "Pre-order": "预售",
   "Preparing": "准备中",
+  "The files are still being prepared.": "文件仍在准备中。",
   "{{value}} shops": "{{value}} 家商店",
   "{{value}} shipping": "配送：{{value}}",
-  "★ {{value}}": "★ {{value}}"
+  "★ {{value}}": "★ {{value}}",
+  "Preparing the picture…": "正在准备图片…",
+  "Mumble image": "Mumble 图片",
+  "In the message, as any Mumble client shows it": "嵌入消息中，任何 Mumble 客户端都能显示"
 }

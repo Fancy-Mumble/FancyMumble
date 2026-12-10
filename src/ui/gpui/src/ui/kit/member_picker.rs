@@ -80,13 +80,19 @@ impl MemberPicker {
     }
 
     #[must_use]
-    pub(crate) fn on_remove(mut self, handler: impl Fn(&u32, &mut Window, &mut App) + 'static) -> Self {
+    pub(crate) fn on_remove(
+        mut self,
+        handler: impl Fn(&u32, &mut Window, &mut App) + 'static,
+    ) -> Self {
         self.on_remove = Some(Rc::new(handler));
         self
     }
 
     #[must_use]
-    pub(crate) fn on_pick(mut self, handler: impl Fn(&u32, &mut Window, &mut App) + 'static) -> Self {
+    pub(crate) fn on_pick(
+        mut self,
+        handler: impl Fn(&u32, &mut Window, &mut App) + 'static,
+    ) -> Self {
         self.on_pick = Some(Rc::new(handler));
         self
     }
@@ -94,9 +100,20 @@ impl MemberPicker {
 
 /// One chosen account: the first letter of its name in a disc, the name,
 /// and the way to let it go.
-fn chip(id: &'static str, account: u32, name: SharedString, on_remove: Option<OnAccount>, cx: &App) -> impl IntoElement + use<> {
+fn chip(
+    id: &'static str,
+    account: u32,
+    name: SharedString,
+    on_remove: Option<OnAccount>,
+    cx: &App,
+) -> impl IntoElement + use<> {
     let theme = ActiveTheme::get(cx);
-    let letter = SharedString::from(name.chars().next().map(|first| first.to_uppercase().to_string()).unwrap_or_default());
+    let letter = SharedString::from(
+        name.chars()
+            .next()
+            .map(|first| first.to_uppercase().to_string())
+            .unwrap_or_default(),
+    );
     div()
         .flex_none()
         .h(px(24.0))
@@ -153,25 +170,29 @@ impl RenderOnce for MemberPicker {
             )
         };
         let hover = theme.c.hover;
-        let suggestions: Vec<_> = self.suggested.into_iter().map(|(account, name)| {
-            let pick = self.on_pick.clone();
-            let selector = SharedString::from(format!("{id}-pick-{account}"));
-            let named = selector.clone();
-            let row = div()
-                .id(ElementId::Name(selector.clone()))
-                .debug_selector(move || named.to_string())
-                .px(px(10.0))
-                .py(px(6.0))
-                .rounded(theme.skin.radius_sm)
-                .text_size(px(12.5))
-                .cursor_pointer()
-                .hover(move |style| style.bg(hover))
-                .when_some(pick, |row, pick| {
-                    row.on_click(move |_, window, cx| pick(&account, window, cx))
-                })
-                .child(name);
-            Reachable::new(ElementId::Name(selector), row)
-        }).collect();
+        let suggestions: Vec<_> = self
+            .suggested
+            .into_iter()
+            .map(|(account, name)| {
+                let pick = self.on_pick.clone();
+                let selector = SharedString::from(format!("{id}-pick-{account}"));
+                let named = selector.clone();
+                let row = div()
+                    .id(ElementId::Name(selector.clone()))
+                    .debug_selector(move || named.to_string())
+                    .px(px(10.0))
+                    .py(px(6.0))
+                    .rounded(theme.skin.radius_sm)
+                    .text_size(px(12.5))
+                    .cursor_pointer()
+                    .hover(move |style| style.bg(hover))
+                    .when_some(pick, |row, pick| {
+                        row.on_click(move |_, window, cx| pick(&account, window, cx))
+                    })
+                    .child(name);
+                Reachable::new(ElementId::Name(selector), row)
+            })
+            .collect();
         div()
             .flex()
             .flex_col()
@@ -179,7 +200,11 @@ impl RenderOnce for MemberPicker {
             .child(chips)
             .when(!self.locked, |picker| {
                 picker
-                    .child(div().debug_selector(move || id.to_owned()).child(TextBox::new(self.field)))
+                    .child(
+                        div()
+                            .debug_selector(move || id.to_owned())
+                            .child(TextBox::new(self.field)),
+                    )
                     .child(div().flex().flex_col().children(suggestions))
             })
     }

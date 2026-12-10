@@ -2670,19 +2670,26 @@ impl EngineHandle {
                 unsent.push(Unsent { upload_id: file.upload_id.clone(), why: CANCELLED.to_owned() });
                 continue;
             }
-            let shared = match upload(&file.path, &filename, file.upload_id.clone()).await {
+            // The small copy goes up beside the file, not after it: it is
+            // done long before the file is, and the message waits on
+            // neither longer than on the file. A courtesy: the file is
+            // shared whether or not it goes up.
+            let stand_in = async {
+                match &file.stand_in {
+                    Some(small) if !matches!(how.reach, Reach::Password(_)) => {
+                        upload(small, &filename, String::new()).await.ok().map(|small| small.key)
+                    }
+                    _ => None,
+                }
+            };
+            let (shared, thumb_key) =
+                tokio::join!(upload(&file.path, &filename, file.upload_id.clone()), stand_in);
+            let shared = match shared {
                 Ok(shared) => shared,
                 Err(why) => {
                     unsent.push(Unsent { upload_id: file.upload_id.clone(), why });
                     continue;
                 }
-            };
-            // A courtesy: the file is shared whether or not this goes up.
-            let thumb_key = match &file.stand_in {
-                Some(small) if !matches!(how.reach, Reach::Password(_)) => {
-                    upload(small, &filename, String::new()).await.ok().map(|small| small.key)
-                }
-                _ => None,
             };
             parts.push(shared_part(
                 file,

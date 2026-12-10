@@ -115,12 +115,21 @@ impl RolesPage {
     /// The role being edited.
     pub(in crate::ui) fn role(&self) -> Option<&AclGroup> {
         let name = self.editing.as_ref()?;
-        self.acl.as_ref()?.groups.iter().find(|group| group.name == *name)
+        self.acl
+            .as_ref()?
+            .groups
+            .iter()
+            .find(|group| group.name == *name)
     }
 
     fn role_mut(&mut self) -> Option<&mut AclGroup> {
         let name = self.editing.clone()?;
-        let group = self.acl.as_mut()?.groups.iter_mut().find(|group| group.name == name)?;
+        let group = self
+            .acl
+            .as_mut()?
+            .groups
+            .iter_mut()
+            .find(|group| group.name == name)?;
         // A role a parent channel defines is read here, never changed.
         (!group.from_parent).then_some(group)
     }
@@ -137,7 +146,11 @@ impl RolesPage {
     /// group, here, set here. `None` where it has none yet.
     pub(in crate::ui) fn rule(&self) -> Option<&AclRule> {
         let name = self.editing.as_ref()?;
-        self.acl.as_ref()?.rules.iter().find(|rule| is_roles(rule, name))
+        self.acl
+            .as_ref()?
+            .rules
+            .iter()
+            .find(|rule| is_roles(rule, name))
     }
 
     /// The rules a parent gave the role: shown, not changed.
@@ -158,7 +171,10 @@ impl RolesPage {
         self.accounts
             .iter()
             .find(|account| account.id == id)
-            .map_or_else(|| t!("User #{{id}}", id = id), |account| account.name.clone())
+            .map_or_else(
+                || t!("User #{{id}}", id = id),
+                |account| account.name.clone(),
+            )
     }
 
     /// The account `typed` names, not one of `chosen`: the first whose
@@ -171,13 +187,17 @@ impl RolesPage {
                 && !lower.is_empty()
                 && (account.name.to_lowercase().contains(&lower) || account.id.to_string() == typed)
         });
-        matched.map(|account| account.id).or_else(|| typed.parse().ok())
+        matched
+            .map(|account| account.id)
+            .or_else(|| typed.parse().ok())
     }
 }
 
 /// Whether `rule` is the one that grants what the role `name` grants.
 fn is_roles(rule: &AclRule, name: &str) -> bool {
-    rule.group.as_ref().is_some_and(|group| group.as_ref() == name)
+    rule.group
+        .as_ref()
+        .is_some_and(|group| group.as_ref() == name)
         && rule.user.is_none()
         && rule.here
         && !rule.inherited
@@ -258,7 +278,12 @@ impl Shell {
     }
 
     /// Open the editor on the role `name`, on its first tab.
-    pub(super) fn edit_role(&mut self, name: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn edit_role(
+        &mut self,
+        name: SharedString,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(page) = self.roles_page_mut() {
             page.editing = Some(name);
             page.tab = Tab::Display;
@@ -308,7 +333,8 @@ impl Shell {
         let (Some(name), Some(acl)) = (page.editing.clone(), page.acl.as_mut()) else {
             return;
         };
-        acl.groups.retain(|group| group.name != name || group.from_parent);
+        acl.groups
+            .retain(|group| group.name != name || group.from_parent);
         acl.rules.retain(|rule| !is_roles(rule, &name));
         page.dirty = true;
         page.editing = None;
@@ -336,7 +362,8 @@ impl Shell {
         if let Some(page) = self.roles_page_mut() {
             page.change(|role| role.look.color = colour);
             if let Some(form) = page.form.as_ref() {
-                form.colour.update(cx, |input, _| input.set_text(written.to_string()));
+                form.colour
+                    .update(cx, |input, _| input.set_text(written.to_string()));
             }
         }
         cx.notify();
@@ -394,7 +421,11 @@ impl Shell {
 
     /// Draw the role in the style at `at` of [`STYLES`].
     pub(super) fn style_role(&mut self, at: usize, cx: &mut Context<Self>) {
-        let style = STYLES.get(at).copied().flatten().map(SharedString::new_static);
+        let style = STYLES
+            .get(at)
+            .copied()
+            .flatten()
+            .map(SharedString::new_static);
         if let Some(page) = self.roles_page_mut() {
             page.change(|role| role.look.style = style);
         }
@@ -407,7 +438,10 @@ impl Shell {
         let Some(page) = self.roles_page_mut() else {
             return;
         };
-        let Some(name) = page.role().filter(|role| !role.from_parent).map(|role| role.name.clone())
+        let Some(name) = page
+            .role()
+            .filter(|role| !role.from_parent)
+            .map(|role| role.name.clone())
         else {
             return;
         };
@@ -514,14 +548,12 @@ impl Shell {
     ) {
         let rebuild = value.is_none();
         if let Some(page) = self.roles_page_mut() {
-            page.change(|role| {
-                match value {
-                    Some(value) => {
-                        let _ = role.look.metadata.insert(key, value);
-                    }
-                    None => {
-                        let _ = role.look.metadata.remove(&key);
-                    }
+            page.change(|role| match value {
+                Some(value) => {
+                    let _ = role.look.metadata.insert(key, value);
+                }
+                None => {
+                    let _ = role.look.metadata.remove(&key);
                 }
             });
         }
@@ -580,34 +612,43 @@ impl Shell {
                 let input = field(SharedString::default(), value, cx);
                 let key = key.clone();
                 let changed = key.clone();
-                watch.push(cx.subscribe(&input, move |shell, field, event: &InputEvent, cx| {
-                    if matches!(event, InputEvent::Changed) {
-                        let value = field.read(cx).text().to_owned();
-                        shell.role_metadata(changed.clone(), Some(value.into()), cx);
-                    }
-                }));
+                watch.push(
+                    cx.subscribe(&input, move |shell, field, event: &InputEvent, cx| {
+                        if matches!(event, InputEvent::Changed) {
+                            let value = field.read(cx).text().to_owned();
+                            shell.role_metadata(changed.clone(), Some(value.into()), cx);
+                        }
+                    }),
+                );
                 (key, input)
             })
             .collect();
         let written = role.look.color.clone().unwrap_or_default();
         let colour = field(SharedString::new_static("#rrggbb"), &written, cx);
-        watch.push(cx.subscribe(&colour, |shell, field, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Changed) {
-                let typed = field.read(cx).text().to_owned();
-                shell.colour_typed(&typed, cx);
-            }
-        }));
+        watch.push(
+            cx.subscribe(&colour, |shell, field, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Changed) {
+                    let typed = field.read(cx).text().to_owned();
+                    shell.colour_typed(&typed, cx);
+                }
+            }),
+        );
         let new_key = field(t!("key"), "", cx);
         let new_value = field(t!("value"), "", cx);
         let add_member = field(t!("Add user by name or ID"), "", cx);
         let add_excluded = field(t!("Add user by name or ID"), "", cx);
-        for (input, among) in [(&add_member, Among::Members), (&add_excluded, Among::Excluded)] {
-            watch.push(cx.subscribe(input, move |shell, _, event: &InputEvent, cx| match event {
-                InputEvent::Submitted(_) => shell.add_to_role(among, cx),
-                // The suggestions follow what is typed.
-                InputEvent::Changed => cx.notify(),
-                _ => {}
-            }));
+        for (input, among) in [
+            (&add_member, Among::Members),
+            (&add_excluded, Among::Excluded),
+        ] {
+            watch.push(
+                cx.subscribe(input, move |shell, _, event: &InputEvent, cx| match event {
+                    InputEvent::Submitted(_) => shell.add_to_role(among, cx),
+                    // The suggestions follow what is typed.
+                    InputEvent::Changed => cx.notify(),
+                    _ => {}
+                }),
+            );
         }
         if let Some(page) = self.roles_page_mut() {
             page.form = Some(Form {
@@ -646,7 +687,11 @@ impl Shell {
             for group in acl.groups.iter_mut().filter(|group| group.name == old) {
                 group.name = name.clone();
             }
-            for rule in acl.rules.iter_mut().filter(|rule| rule.group.as_ref() == Some(&old) && !rule.inherited) {
+            for rule in acl
+                .rules
+                .iter_mut()
+                .filter(|rule| rule.group.as_ref() == Some(&old) && !rule.inherited)
+            {
                 rule.group = Some(name.clone());
             }
         }

@@ -7,14 +7,14 @@
 //! card draws as the gradient's first colour and not at all.
 
 use gpui::{
-    Context, Div, Hsla, IntoElement, ParentElement, SharedString, Stateful, Styled, div, prelude::*,
-    px,
+    Context, Div, Hsla, IntoElement, ParentElement, SharedString, Stateful, Styled, div,
+    prelude::*, px,
 };
 use serde_json::{Value, json};
 
 use super::super::super::Shell;
 use super::super::super::kit::{
-    ColourWell, Field, Expandable, PALETTE, Reachable, Segmented, Switch, hex,
+    ColourWell, Expandable, Field, PALETTE, Reachable, Segmented, Switch, hex,
 };
 use super::super::heading;
 use super::page::text_button;
@@ -45,8 +45,9 @@ fn face(font: &str) -> Option<crate::profile::Face> {
 pub(super) fn render(shell: &Shell, form: &Form, theme: &Theme, cx: &mut Context<Shell>) -> Div {
     div()
         .child(
-            heading(&shell.panels.settings.lit, t!("Card style"))
-                .hint(t!("Colours first: everything else on the card takes its ramp from them.")),
+            heading(&shell.panels.settings.lit, t!("Card style")).hint(t!(
+                "Colours first: everything else on the card takes its ramp from them."
+            )),
         )
         .child(colours(form, theme, cx))
         .child(name_style(shell, form, theme, cx))
@@ -103,7 +104,12 @@ fn colours(form: &Form, theme: &Theme, cx: &mut Context<Shell>) -> impl IntoElem
     let value = if colours.is_empty() {
         t!("Window colours")
     } else {
-        let mut said = t!("{{count}} colour", "{{count}} colours", count = colours.len()).to_string();
+        let mut said = t!(
+            "{{count}} colour",
+            "{{count}} colours",
+            count = colours.len()
+        )
+        .to_string();
         if glass {
             said.push_str(&t!(" · glass"));
         }
@@ -167,32 +173,40 @@ const WELLS: [(&str, &str); MOST_COLOURS] = [
 
 /// Each colour with the way to take it out, and the ways to add one, to
 /// shuffle them and to clear them.
-fn colour_list(colours: &[String], theme: &Theme, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
-    let wells = colours.iter().take(MOST_COLOURS).enumerate().map(|(at, css)| {
-        let (well, remove) = WELLS[at];
-        let (picked, kept) = (colours.to_vec(), colours.to_vec());
-        div()
-            .flex()
-            .items_center()
-            .gap(px(4.0))
-            .child(ColourWell::new(well, drawn(css)).on_pick(cx.listener(
-                move |shell, colour: &Hsla, _, cx| {
-                    let mut colours = picked.clone();
-                    colours[at] = hex(*colour);
-                    send_colours(shell, &colours, cx);
-                },
-            )))
-            .child(Reachable::new(
-                remove,
-                text_button(remove, SharedString::from("\u{d7}"), theme).on_click(cx.listener(
-                    move |shell, _, _, cx| {
-                        let mut colours = kept.clone();
-                        let _ = colours.remove(at);
+fn colour_list(
+    colours: &[String],
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement + use<> {
+    let wells = colours
+        .iter()
+        .take(MOST_COLOURS)
+        .enumerate()
+        .map(|(at, css)| {
+            let (well, remove) = WELLS[at];
+            let (picked, kept) = (colours.to_vec(), colours.to_vec());
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .child(ColourWell::new(well, drawn(css)).on_pick(cx.listener(
+                    move |shell, colour: &Hsla, _, cx| {
+                        let mut colours = picked.clone();
+                        colours[at] = hex(*colour);
                         send_colours(shell, &colours, cx);
                     },
-                )),
-            ))
-    });
+                )))
+                .child(Reachable::new(
+                    remove,
+                    text_button(remove, SharedString::from("\u{d7}"), theme).on_click(cx.listener(
+                        move |shell, _, _, cx| {
+                            let mut colours = kept.clone();
+                            let _ = colours.remove(at);
+                            send_colours(shell, &colours, cx);
+                        },
+                    )),
+                ))
+        });
     let (more, any) = (colours.len() < MOST_COLOURS, !colours.is_empty());
     let added = colours.to_vec();
     div()
@@ -239,10 +253,18 @@ fn shuffled() -> Vec<String> {
 }
 
 /// The row of how the name is set.
-fn name_style(shell: &Shell, form: &Form, theme: &Theme, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
+fn name_style(
+    shell: &Shell,
+    form: &Form,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement + use<> {
     let style = form.held.get("nameStyle");
     let said = |key: &str| style.and_then(|style| style.get(key));
-    let font = said("font").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let font = said("font")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
     let at = FONTS.iter().position(|known| *known == font).unwrap_or(0);
     let bold = said("bold") != Some(&Value::Bool(false));
     let italic = said("italic") == Some(&Value::Bool(true));
@@ -274,12 +296,14 @@ fn name_style(shell: &Shell, form: &Form, theme: &Theme, cx: &mut Context<Shell>
         form.open == Some(Row::Name),
     )
     .on_toggle(cx.listener(|shell, _, _, cx| shell.toggle_profile_row(Row::Name, cx)))
-    .child(div().flex().child(Segmented::new("name-font", names, at).on_choose(cx.listener(
-        |shell, at: &usize, _, cx| {
-            let font = FONTS.get(*at).filter(|font| !font.is_empty());
-            shell.patch_profile(json!({ "nameStyle": { "font": font } }), cx);
-        },
-    ))))
+    .child(div().flex().child(
+        Segmented::new("name-font", names, at).on_choose(cx.listener(
+            |shell, at: &usize, _, cx| {
+                let font = FONTS.get(*at).filter(|font| !font.is_empty());
+                shell.patch_profile(json!({ "nameStyle": { "font": font } }), cx);
+            },
+        )),
+    ))
     .child(
         div()
             .mt(px(12.0))
@@ -287,11 +311,13 @@ fn name_style(shell: &Shell, form: &Form, theme: &Theme, cx: &mut Context<Shell>
             .gap(px(20.0))
             .child(Reachable::new(
                 "name-bold",
-                labelled("name-bold", bold, t!("Bold")).on_click(cx.listener(move |shell, _, _, cx| {
-                    // Bold is what a card does unless told not to.
-                    let value = if bold { json!(false) } else { Value::Null };
-                    shell.patch_profile(json!({ "nameStyle": { "bold": value } }), cx);
-                })),
+                labelled("name-bold", bold, t!("Bold")).on_click(cx.listener(
+                    move |shell, _, _, cx| {
+                        // Bold is what a card does unless told not to.
+                        let value = if bold { json!(false) } else { Value::Null };
+                        shell.patch_profile(json!({ "nameStyle": { "bold": value } }), cx);
+                    },
+                )),
             ))
             .child(Reachable::new(
                 "name-italic",
@@ -307,7 +333,11 @@ fn name_style(shell: &Shell, form: &Form, theme: &Theme, cx: &mut Context<Shell>
 }
 
 /// The colour the name is set in, and the way to have none.
-fn name_colour(colour: Option<Hsla>, theme: &Theme, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
+fn name_colour(
+    colour: Option<Hsla>,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement + use<> {
     div()
         .mt(px(10.0))
         .flex()

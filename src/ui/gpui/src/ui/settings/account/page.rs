@@ -6,9 +6,7 @@
 use gpui::{Context, Div, ParentElement, SharedString, Styled, div, prelude::*, px};
 
 use super::super::super::Shell;
-use super::super::super::kit::{
-    Banner, Button, Card, Emphasis, Note, PageTitle, Size, Tone, rule,
-};
+use super::super::super::kit::{Banner, Button, Card, Emphasis, Note, PageTitle, Size, Tone, rule};
 use super::super::super::widgets::EMPHASIS;
 use super::fields::{boxed, gated, note, row, said};
 use super::{AccountPage, MIN_PASSWORD, ids};
@@ -17,7 +15,11 @@ use crate::theme::Theme;
 use crate::words::t;
 
 /// The page.
-pub(in crate::ui::settings) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> Div {
+pub(in crate::ui::settings) fn render(
+    shell: &Shell,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> Div {
     let title = PageTitle::new(t!("Account"));
     let Some(page) = &shell.panels.settings.account else {
         return div().child(title);
@@ -139,7 +141,10 @@ fn proof(
 
 /// A warning in the warn ink, under a field.
 fn warning(words: SharedString, theme: &Theme) -> Div {
-    div().text_size(px(11.5)).text_color(theme.c.warn).child(words)
+    div()
+        .text_size(px(11.5))
+        .text_color(theme.c.warn)
+        .child(words)
 }
 
 /// The password one signs in with: set, changed, or taken away again.
@@ -235,7 +240,12 @@ fn clear_password(
 
 /// A field and the button that sends it, on one line.
 fn inline(field: Div, button: Div) -> Div {
-    div().flex().items_center().gap(px(6.0)).child(field).child(button)
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .child(field)
+        .child(button)
 }
 
 /// Taking another name.
@@ -318,7 +328,11 @@ fn unregister(
                 "Type your account name ({{name}}) to confirm:",
                 name = name.clone()
             )))
-            .child(div().flex().child(boxed(&page.fields.doom, "account-doom", theme)))
+            .child(
+                div()
+                    .flex()
+                    .child(boxed(&page.fields.doom, "account-doom", theme)),
+            )
             .child(
                 div()
                     .mt(px(10.0))
@@ -331,12 +345,17 @@ fn unregister(
                             .on_click(cx.listener(|shell, _, _, cx| shell.stop_dooming(cx))),
                     )
                     .child(gated(
-                        Button::new("account-doom-confirm", t!("Permanently delete registration"))
-                            .emphasis(Emphasis::Contained)
-                            .tone(Tone::Danger)
-                            .size(Size::Compact),
+                        Button::new(
+                            "account-doom-confirm",
+                            t!("Permanently delete registration"),
+                        )
+                        .emphasis(Emphasis::Contained)
+                        .tone(Tone::Danger)
+                        .size(Size::Compact),
                         !blocked && confirmed,
-                        cx.listener(|shell, _, _, cx| shell.ask_account(AccountAction::Unregister, cx)),
+                        cx.listener(|shell, _, _, cx| {
+                            shell.ask_account(AccountAction::Unregister, cx)
+                        }),
                     )),
             )
             .into_any_element()

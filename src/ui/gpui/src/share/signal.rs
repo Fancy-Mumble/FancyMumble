@@ -68,7 +68,13 @@ pub(crate) struct Signal {
     pub payload: String,
 }
 
-#[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+#[cfg_attr(
+    target_os = "android",
+    expect(
+        dead_code,
+        reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+    )
+)]
 /// A peer that waits for the SFU's answer to its offer.
 pub(crate) trait Answerable: Send + Sync {
     /// Whether its offer is still unanswered.
@@ -77,7 +83,13 @@ pub(crate) trait Answerable: Send + Sync {
     fn accept(&self, sdp: String);
 }
 
-#[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+#[cfg_attr(
+    target_os = "android",
+    expect(
+        dead_code,
+        reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+    )
+)]
 /// Which peer an answer is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum For {
@@ -87,7 +99,13 @@ enum For {
     Viewer(Session),
 }
 
-#[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+#[cfg_attr(
+    target_os = "android",
+    expect(
+        dead_code,
+        reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+    )
+)]
 impl For {
     /// Who `payload`, sent as from `sender`, can be the answer for: either,
     /// or both while the broadcaster's section count is not known.
@@ -104,11 +122,23 @@ impl For {
     }
 }
 
-#[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+#[cfg_attr(
+    target_os = "android",
+    expect(
+        dead_code,
+        reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+    )
+)]
 /// How long an answer nobody claimed is held for a peer registered late.
 const HELD_FOR: Duration = Duration::from_secs(3);
 
-#[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+#[cfg_attr(
+    target_os = "android",
+    expect(
+        dead_code,
+        reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+    )
+)]
 /// Where answers go: the peers waiting for one, and the answers that came
 /// before their peer.
 #[derive(Default)]
@@ -116,7 +146,13 @@ pub(crate) struct Answers {
     waiting: Mutex<Waiting>,
 }
 
-#[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+#[cfg_attr(
+    target_os = "android",
+    expect(
+        dead_code,
+        reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+    )
+)]
 #[derive(Default)]
 struct Waiting {
     peers: Vec<(For, Arc<dyn Answerable>)>,
@@ -129,7 +165,13 @@ impl std::fmt::Debug for Answers {
     }
 }
 
-#[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+#[cfg_attr(
+    target_os = "android",
+    expect(
+        dead_code,
+        reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+    )
+)]
 impl Answers {
     /// Take `payload`, an answer sent as from `sender`, for the peer it is
     /// for. Runs on the engine's receive thread, so it never waits: when the
@@ -140,7 +182,9 @@ impl Answers {
             return false;
         };
         let now = Instant::now();
-        waiting.early.retain(|(_, _, at)| now.duration_since(*at) < HELD_FOR);
+        waiting
+            .early
+            .retain(|(_, _, at)| now.duration_since(*at) < HELD_FOR);
         let found = waiting
             .peers
             .iter()
@@ -169,9 +213,14 @@ impl Answers {
     }
 
     fn register(&self, of: For, peer: Arc<dyn Answerable>) {
-        let mut waiting = self.waiting.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut waiting = self
+            .waiting
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let now = Instant::now();
-        waiting.early.retain(|(_, _, at)| now.duration_since(*at) < HELD_FOR);
+        waiting
+            .early
+            .retain(|(_, _, at)| now.duration_since(*at) < HELD_FOR);
         let early = waiting
             .early
             .iter()
@@ -197,7 +246,10 @@ impl Answers {
     }
 
     fn forget(&self, which: impl Fn(&For) -> bool) {
-        let mut waiting = self.waiting.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut waiting = self
+            .waiting
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         waiting.peers.retain(|(of, _)| !which(of));
     }
 }
@@ -233,7 +285,8 @@ mod tests {
     }
 
     const TO_BROADCASTER: &str = "v=0\r\nm=video 9\r\na=recvonly\r\n";
-    const TO_VIEWER: &str = "v=0\r\nm=video 9\r\na=sendonly\r\nm=video 9\r\na=sendonly\r\nm=audio 9\r\na=sendonly\r\n";
+    const TO_VIEWER: &str =
+        "v=0\r\nm=video 9\r\na=sendonly\r\nm=video 9\r\na=sendonly\r\nm=audio 9\r\na=sendonly\r\n";
 
     #[test]
     fn signal_kinds_are_the_wire_numbers() {
@@ -254,14 +307,20 @@ mod tests {
     #[test]
     fn each_answer_goes_to_the_peer_it_is_for() {
         let answers = Answers::default();
-        let (broadcaster, preview, watched) =
-            (Arc::new(Peer::default()), Arc::new(Peer::default()), Arc::new(Peer::default()));
+        let (broadcaster, preview, watched) = (
+            Arc::new(Peer::default()),
+            Arc::new(Peer::default()),
+            Arc::new(Peer::default()),
+        );
         answers.broadcaster(1, broadcaster.clone());
         answers.viewer(7, preview.clone());
         answers.viewer(9, watched.clone());
         assert!(answers.claim(Some(9), TO_VIEWER));
         assert_eq!(watched.took().as_deref(), Some(TO_VIEWER));
-        assert!(answers.claim(Some(7), TO_BROADCASTER), "same sender, the broadcaster's shape");
+        assert!(
+            answers.claim(Some(7), TO_BROADCASTER),
+            "same sender, the broadcaster's shape"
+        );
         assert_eq!(broadcaster.took().as_deref(), Some(TO_BROADCASTER));
         assert!(preview.took().is_none());
         assert!(answers.claim(Some(7), TO_VIEWER));
@@ -274,7 +333,11 @@ mod tests {
         assert!(answers.claim(Some(4), TO_VIEWER), "held");
         let late = Arc::new(Peer::default());
         answers.viewer(4, late.clone());
-        assert_eq!(late.took().as_deref(), Some(TO_VIEWER), "given once registered");
+        assert_eq!(
+            late.took().as_deref(),
+            Some(TO_VIEWER),
+            "given once registered"
+        );
         // The retry's answer finds the peer answered: held, then dropped.
         assert!(answers.claim(Some(4), TO_VIEWER));
         let other = Arc::new(Peer::default());
@@ -285,11 +348,17 @@ mod tests {
     #[test]
     fn an_answer_for_nobody_here_is_left_alone() {
         let answers = Answers::default();
-        assert!(!answers.claim(Some(2), "v=0\r\n"), "no sections: not an SFU answer");
+        assert!(
+            !answers.claim(Some(2), "v=0\r\n"),
+            "no sections: not an SFU answer"
+        );
         let viewer = Arc::new(Peer::default());
         answers.viewer(2, viewer.clone());
         answers.forget_viewer(2);
-        assert!(answers.claim(Some(2), TO_VIEWER), "held for a viewer to come");
+        assert!(
+            answers.claim(Some(2), TO_VIEWER),
+            "held for a viewer to come"
+        );
         assert!(viewer.took().is_none(), "the forgotten one takes nothing");
     }
 

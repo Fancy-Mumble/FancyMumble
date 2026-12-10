@@ -65,7 +65,11 @@ impl Listeners {
 
     /// `window` was minimised: tell whoever listens for it.
     fn heard(&self, window: isize) {
-        for listener in self.listening.iter().filter(|listener| listener.window == window) {
+        for listener in self
+            .listening
+            .iter()
+            .filter(|listener| listener.window == window)
+        {
             let _ = listener.said.try_send(Said::Minimised);
         }
     }

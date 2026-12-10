@@ -114,13 +114,25 @@ pub(super) fn render(
             .min_h_0()
             .py(px(8.0)),
         ))
-        .child(
-            div()
-                .flex_none()
-                // A drawn skin stands the dock further off the edges.
-                .p(px(theme.skin.marks.dock_bank.map_or(10.0, |bank| bank.margin)))
-                .child(user_tile(shell, theme, cx)),
-        )
+        .child(dock(shell, theme, cx))
+}
+
+/// The user's own dock at the foot of a column: who they are on the server
+/// showing, and their voice. The channel column and Friends both end on it.
+pub(super) fn dock(
+    shell: &Shell,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement + use<> {
+    div()
+        .flex_none()
+        // A drawn skin stands the dock further off the edges.
+        .p(px(theme
+            .skin
+            .marks
+            .dock_bank
+            .map_or(10.0, |bank| bank.margin)))
+        .child(user_tile(shell, theme, cx))
 }
 
 /// The name of the server on screen: what its operator calls it, else
@@ -316,8 +328,9 @@ fn channel_row(
             (Some(finish), Some(cut)) => {
                 // The same clear border as any row, so the cut moves nothing.
                 let row = row.border_1().border_color(clear);
-                super::kit::cut_into(row, cut, finish, theme.skin.line_width)
-                    .when(current, |row| row.children(super::kit::selection_bar(theme)))
+                super::kit::cut_into(row, cut, finish, theme.skin.line_width).when(current, |row| {
+                    row.children(super::kit::selection_bar(theme))
+                })
             }
             _ => row
                 .rounded(theme.skin.radius_md)
@@ -376,12 +389,7 @@ fn channel_row(
 
 /// A channel's name on its row, and where its people are shown as faces,
 /// the faces after it.
-fn channel_name(
-    shell: &Shell,
-    channel: &Channel,
-    stacked: bool,
-    theme: &Theme,
-) -> Vec<AnyElement> {
+fn channel_name(shell: &Shell, channel: &Channel, stacked: bool, theme: &Theme) -> Vec<AnyElement> {
     let name = div()
         .when(!stacked, Styled::flex_1)
         .min_w_0()
@@ -602,6 +610,9 @@ fn occupant_row(
                 .users
                 .iter()
                 .any(|user| user.session == session && user.unread > 0);
+            if shell.clicked_user(session, event.click_count(), cx) {
+                return;
+            }
             if waiting {
                 shell.open_conversation(Conversation::Direct(session), cx);
             } else {
@@ -796,14 +807,11 @@ fn user_tile(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> impl Into
     let (pad_y, pad_x) = bank.map_or((10.0, 10.0), |bank| bank.padding);
     // Where it is drawn, for the sheet that grows out of it.
     let dock = shell.chrome.dock.clone();
-    let measure = gpui::canvas(
-        move |bounds, _, _| dock.set(Some(bounds)),
-        |_, (), _, _| {},
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size_full();
+    let measure = gpui::canvas(move |bounds, _, _| dock.set(Some(bounds)), |_, (), _, _| {})
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
     let card = match bank {
         Some(_) => Paper::raised()
             .flex()
@@ -924,10 +932,7 @@ fn voice_row(
                 },
                 deafened,
             )
-            .tip_with_chosen_key(
-                if deafened { "Undeafen" } else { "Deafen" },
-                deafen_key,
-            )
+            .tip_with_chosen_key(if deafened { "Undeafen" } else { "Deafen" }, deafen_key)
             .on_click(cx.listener(|shell, _, _, _| shell.engine.toggle_deafen())),
         )
         // At the far end, unless the row is a bank of equal switches.
@@ -938,7 +943,11 @@ fn voice_row(
                 .dims(30.0, 28.0)
                 .glyph_size(15.0)
                 .spread()
-                .variant(if sharing { Variant::Lit } else { Variant::Ghost })
+                .variant(if sharing {
+                    Variant::Lit
+                } else {
+                    Variant::Ghost
+                })
                 .tip(if sharing {
                     crate::words::t!("Stop sharing your screen")
                 } else {

@@ -378,10 +378,11 @@ fn whisper_key_row(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> imp
     let key = if shell.whisper.choosing_key {
         t!("Press a key combo...")
     } else {
-        shell.whisper.key.as_ref().map_or_else(
-            || t!("Not set"),
-            |key| key.to_uppercase().into(),
-        )
+        shell
+            .whisper
+            .key
+            .as_ref()
+            .map_or_else(|| t!("Not set"), |key| key.to_uppercase().into())
     };
     let hover = theme.c.hover;
     div()
@@ -424,10 +425,11 @@ fn push_to_talk_row(
     let key = if shell.ptt.choosing {
         t!("Press a key combo...")
     } else {
-        shell.ptt.key.as_ref().map_or_else(
-            || t!("Not set"),
-            |key| key.to_uppercase().into(),
-        )
+        shell
+            .ptt
+            .key
+            .as_ref()
+            .map_or_else(|| t!("Not set"), |key| key.to_uppercase().into())
     };
     let hover = theme.c.hover;
     let row = toggle("push-to-talk", t!("Push to talk"), on, cx);

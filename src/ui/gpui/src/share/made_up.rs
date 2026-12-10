@@ -98,19 +98,28 @@ impl MadeUp {
     /// Every START and STOP said, in order.
     #[cfg(test)]
     pub(crate) fn said(&self) -> Vec<(SignalKind, String)> {
-        self.said.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.said
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Every stroke packet sent, in order.
     #[cfg(test)]
     pub(crate) fn drawn(&self) -> Vec<Stroke> {
-        self.drawn.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.drawn
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Every share started, in order.
     #[cfg(test)]
     pub(crate) fn started(&self) -> Vec<Start> {
-        self.started.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.started
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Have the server relay shares, or not.
@@ -122,7 +131,12 @@ impl MadeUp {
     /// One more frame of every share watched, where the pattern stands.
     #[cfg(test)]
     pub(crate) fn advance(&self) {
-        for owed in self.owed.lock().unwrap_or_else(PoisonError::into_inner).iter() {
+        for owed in self
+            .owed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+        {
             let _ = owed.fetch_add(1, Ordering::Relaxed);
         }
     }
@@ -146,7 +160,13 @@ fn sources() -> Vec<Source> {
     ]
 }
 
-#[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+#[cfg_attr(
+    target_os = "android",
+    expect(
+        dead_code,
+        reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+    )
+)]
 /// The pattern's sources: what is offered wherever no real screen may be.
 pub(crate) fn pattern_sources() -> Vec<Source> {
     sources()
@@ -162,7 +182,10 @@ pub(crate) fn pattern_thumbnail(source: &Source) -> Option<Arc<gpui::Image>> {
     picture
         .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
         .ok()?;
-    Some(Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png)))
+    Some(Arc::new(gpui::Image::from_bytes(
+        gpui::ImageFormat::Png,
+        png,
+    )))
 }
 
 impl Media for MadeUp {
@@ -280,7 +303,12 @@ impl Media for MadeUp {
 /// Have a watched made-up share play a tone until `stop`: through the
 /// Opus codec where `codec`, as a real share's sound comes.
 fn sound_on(watch: &Watch, stop: &Arc<AtomicBool>, codec: bool) -> Result<(), String> {
-    let (ear, session, own, stopped) = (Arc::clone(&watch.ear), watch.session, watch.own, Arc::clone(stop));
+    let (ear, session, own, stopped) = (
+        Arc::clone(&watch.ear),
+        watch.session,
+        watch.own,
+        Arc::clone(stop),
+    );
     let _thread = std::thread::Builder::new()
         .name("made-up-sound".to_owned())
         .spawn(move || super::replay::sound(&ear, session, own, &stopped, codec))
@@ -447,7 +475,10 @@ impl Shown {
         if !wanted.in_sight() {
             // As a real share does: now and then wake the window, whose
             // drawing is what brings it back into sight.
-            if self.woke_unseen.is_none_or(|woke| now.duration_since(woke) >= Duration::from_secs(1)) {
+            if self
+                .woke_unseen
+                .is_none_or(|woke| now.duration_since(woke) >= Duration::from_secs(1))
+            {
                 self.woke_unseen = Some(now);
                 self.wake.now();
             }
@@ -457,13 +488,19 @@ impl Shown {
             self.pace.due(wanted.rate(), now)
         } else {
             self.owed
-                .try_update(Ordering::Relaxed, Ordering::Relaxed, |owed| owed.checked_sub(1))
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |owed| {
+                    owed.checked_sub(1)
+                })
                 .is_ok()
         };
         if !due {
             return;
         }
-        let sent = if self.camera { Self::CAMERA } else { Self::SENT };
+        let sent = if self.camera {
+            Self::CAMERA
+        } else {
+            Self::SENT
+        };
         let (width, height) = wanted.size_for(sent);
         let pattern = Pattern::new(width, height);
         let number = self.session * 1000 + u32::from(self.camera) * 500 + self.made;

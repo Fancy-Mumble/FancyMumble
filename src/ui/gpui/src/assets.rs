@@ -112,6 +112,18 @@ icons![
     "heading",
     "list",
     "type",
+    // A video card's enlarge and open-in-browser.
+    "maximize-2",
+    "external-link",
+    // The glyphs the web UI's context menus lead their rows with.
+    "ban",
+    "chart-bar",
+    "database",
+    "file-text",
+    "message-circle",
+    "message-square-off",
+    "radio",
+    "user-plus",
 ];
 
 /// The application's icon, the web client's: the window's, the tray's and

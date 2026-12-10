@@ -41,7 +41,12 @@ impl Fit {
             Self::Actual => 1.0 / scale.max(0.1),
         };
         let (width, height) = (picture.0 * by, picture.1 * by);
-        Rect::new((room.0 - width) / 2.0, (room.1 - height) / 2.0, width, height)
+        Rect::new(
+            (room.0 - width) / 2.0,
+            (room.1 - height) / 2.0,
+            width,
+            height,
+        )
     }
 }
 

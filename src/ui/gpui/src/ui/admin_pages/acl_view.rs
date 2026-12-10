@@ -26,7 +26,12 @@ const FILTERS: f32 = 230.0;
 const CHECK: f32 = 36.6;
 
 /// The page.
-pub(super) fn render(shell: &Shell, page: &AclPage, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement {
+pub(super) fn render(
+    shell: &Shell,
+    page: &AclPage,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
     // As tall as the pane, each column scrolling in itself: the web UI
     // bounds them at about two thirds of the window, which is the pane.
     div()
@@ -44,15 +49,16 @@ pub(super) fn render(shell: &Shell, page: &AclPage, theme: &Theme, cx: &mut Cont
                 .items_start()
                 .gap(px(12.0))
                 .child(tree(shell, page, theme, cx))
-                .child(
-                    crate::ui::kit::ScrollArea::div("acl-detail", div()
+                .child(crate::ui::kit::ScrollArea::div(
+                    "acl-detail",
+                    div()
                         .id("acl-detail")
                         .flex_1()
                         .min_w_0()
                         .max_h_full()
                         .overflow_y_scroll()
-                        .child(detail(shell, page, theme, cx))),
-                )
+                        .child(detail(shell, page, theme, cx)),
+                ))
                 .child(filters(page.filters, theme, cx)),
         )
         .into_any_element()
@@ -70,7 +76,12 @@ fn check(on: bool) -> impl IntoElement {
 }
 
 /// The search, and the tree under it.
-fn tree(shell: &Shell, page: &AclPage, theme: &Theme, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
+fn tree(
+    shell: &Shell,
+    page: &AclPage,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement + use<> {
     let search = page.search.read(cx).text().to_owned();
     let lines = Tree {
         channels: &shell.snapshot.channels,
@@ -107,13 +118,17 @@ fn tree(shell: &Shell, page: &AclPage, theme: &Theme, cx: &mut Context<Shell>) -
                 if chosen {
                     row.bg(theme.c.accent_soft).text_color(theme.c.text)
                 } else {
-                    row.text_color(theme.c.muted).hover(move |style| style.bg(hover))
+                    row.text_color(theme.c.muted)
+                        .hover(move |style| style.bg(hover))
                 }
             })
             .on_click(cx.listener(move |shell, _, _, cx| shell.choose_acl_channel(channel, cx)))
-            .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |shell, event: &gpui::MouseDownEvent, _, cx| {
-                shell.open_acl_channel_menu(channel, event.position, cx);
-            }))
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(move |shell, event: &gpui::MouseDownEvent, _, cx| {
+                    shell.open_acl_channel_menu(channel, event.position, cx);
+                }),
+            )
             .map(|row| {
                 if line.branches {
                     // Opening a branch is not choosing its channel.
@@ -126,16 +141,32 @@ fn tree(shell: &Shell, page: &AclPage, theme: &Theme, cx: &mut Context<Shell>) -
                                 cx.stop_propagation();
                                 shell.toggle_acl_branch(channel, cx);
                             }))
-                            .child(icon(if line.open { "chevron-down" } else { "chevron-right" }, 11.0, theme.c.muted)),
+                            .child(icon(
+                                if line.open {
+                                    "chevron-down"
+                                } else {
+                                    "chevron-right"
+                                },
+                                11.0,
+                                theme.c.muted,
+                            )),
                     )
                 } else {
                     row.child(div().flex_none().w(px(11.0)))
                 }
             })
-            .when(line.private, |row| row.child(icon("lock", 10.0, theme.c.muted)))
+            .when(line.private, |row| {
+                row.child(icon("lock", 10.0, theme.c.muted))
+            })
             .child(div().flex_1().min_w_0().truncate().child(line.name.clone()))
             .when(line.private, |row| {
-                row.child(div().flex_none().text_size(px(9.5)).text_color(theme.c.dim).child(t!("private")))
+                row.child(
+                    div()
+                        .flex_none()
+                        .text_size(px(9.5))
+                        .text_color(theme.c.dim)
+                        .child(t!("private")),
+                )
             });
         Reachable::new(ElementId::Name(id), row)
     });
@@ -146,8 +177,9 @@ fn tree(shell: &Shell, page: &AclPage, theme: &Theme, cx: &mut Context<Shell>) -
         .flex()
         .flex_col()
         .child(SearchField::new(page.search.clone()))
-        .child(
-            crate::ui::kit::ScrollArea::div("acl-tree", div()
+        .child(crate::ui::kit::ScrollArea::div(
+            "acl-tree",
+            div()
                 .id("acl-tree")
                 .mt(px(10.0))
                 .p(px(6.0))
@@ -158,8 +190,8 @@ fn tree(shell: &Shell, page: &AclPage, theme: &Theme, cx: &mut Context<Shell>) -
                 .bg(theme.c.card)
                 .map(|tree| edged(tree, Edge::All, theme.skin.line_width))
                 .border_color(theme.c.line)
-                .children(rows.collect::<Vec<_>>())),
-        )
+                .children(rows.collect::<Vec<_>>()),
+        ))
 }
 
 /// The chosen channel's rules, or what the detail says while there are
@@ -183,7 +215,12 @@ fn detail(shell: &Shell, page: &AclPage, theme: &Theme, cx: &mut Context<Shell>)
         .items_center()
         .justify_between()
         .gap(px(16.0))
-        .child(div().text_size(px(15.0)).font_weight(gpui::FontWeight::SEMIBOLD).child(name))
+        .child(
+            div()
+                .text_size(px(15.0))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .child(name),
+        )
         .when(page.dirty, |head| {
             head.child(
                 Button::new("acl-save", t!("Save Changes"))
@@ -225,7 +262,10 @@ fn tabs(page: &AclPage, acl: &Acl, cx: &mut Context<Shell>) -> impl IntoElement 
         t!("Groups ({{count}})", count = acl.groups.len()),
         t!("Users ({{count}})", count = users),
     ];
-    let taken = AclTab::ALL.iter().position(|tab| *tab == page.tab).unwrap_or(0);
+    let taken = AclTab::ALL
+        .iter()
+        .position(|tab| *tab == page.tab)
+        .unwrap_or(0);
     Segmented::new("acl-tab", names, taken).on_choose(cx.listener(|shell, at: &usize, _, cx| {
         if let Some(tab) = AclTab::ALL.get(*at) {
             shell.acl_tab(*tab, cx);
@@ -235,7 +275,11 @@ fn tabs(page: &AclPage, acl: &Acl, cx: &mut Context<Shell>) -> impl IntoElement 
 
 /// What narrows the tree.
 fn filters(filters: Filters, theme: &Theme, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
-    let row = |id: &'static str, says: SharedString, on: bool, flip: fn(&mut Filters), cx: &mut Context<Shell>| {
+    let row = |id: &'static str,
+               says: SharedString,
+               on: bool,
+               flip: fn(&mut Filters),
+               cx: &mut Context<Shell>| {
         let button = div()
             .id(id)
             .debug_selector(move || id.to_owned())
@@ -262,10 +306,40 @@ fn filters(filters: Filters, theme: &Theme, cx: &mut Context<Shell>) -> impl Int
         .child(
             Card::new()
                 .text_color(theme.c.text)
-                .child(row("acl-hide-dm", t!("Hide DM channels"), filters.friend_chats, |f| f.friend_chats = !f.friend_chats, cx))
-                .child(row("acl-hide-empty", t!("Hide empty channels"), filters.empty, |f| f.empty = !f.empty, cx))
-                .child(row("acl-private-only", t!("Private channels only"), filters.private_only, |f| f.private_only = !f.private_only, cx))
-                .child(row("acl-top-level", t!("Top-level channels only"), filters.top_level, |f| f.top_level = !f.top_level, cx))
-                .child(row("acl-own-rules", t!("Custom ACL only"), filters.own_rules_only, |f| f.own_rules_only = !f.own_rules_only, cx)),
+                .child(row(
+                    "acl-hide-dm",
+                    t!("Hide DM channels"),
+                    filters.friend_chats,
+                    |f| f.friend_chats = !f.friend_chats,
+                    cx,
+                ))
+                .child(row(
+                    "acl-hide-empty",
+                    t!("Hide empty channels"),
+                    filters.empty,
+                    |f| f.empty = !f.empty,
+                    cx,
+                ))
+                .child(row(
+                    "acl-private-only",
+                    t!("Private channels only"),
+                    filters.private_only,
+                    |f| f.private_only = !f.private_only,
+                    cx,
+                ))
+                .child(row(
+                    "acl-top-level",
+                    t!("Top-level channels only"),
+                    filters.top_level,
+                    |f| f.top_level = !f.top_level,
+                    cx,
+                ))
+                .child(row(
+                    "acl-own-rules",
+                    t!("Custom ACL only"),
+                    filters.own_rules_only,
+                    |f| f.own_rules_only = !f.own_rules_only,
+                    cx,
+                )),
         )
 }

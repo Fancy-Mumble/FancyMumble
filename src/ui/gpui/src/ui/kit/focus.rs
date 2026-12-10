@@ -142,10 +142,17 @@ impl TabStop {
             return self.wrap(control, ring, window);
         };
         let focused = self.handle.is_focused(window);
-        self.wrap(control, Ring { ink: transparent_black(), ..ring }, window)
-            .when(focused, |control| {
-                control.child(super::shape::ring(cut, ring.ink, px(RING)))
-            })
+        self.wrap(
+            control,
+            Ring {
+                ink: transparent_black(),
+                ..ring
+            },
+            window,
+        )
+        .when(focused, |control| {
+            control.child(super::shape::ring(cut, ring.ink, px(RING)))
+        })
     }
 }
 

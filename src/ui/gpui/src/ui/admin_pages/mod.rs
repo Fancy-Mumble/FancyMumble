@@ -160,7 +160,10 @@ impl Shell {
         };
         let dismissed = open.users.as_mut().is_some_and(users::Users::dismiss)
             || open.bans.as_mut().is_some_and(bans::Bans::dismiss)
-            || open.roles.as_mut().is_some_and(roles_page::RolesPage::dismiss)
+            || open
+                .roles
+                .as_mut()
+                .is_some_and(roles_page::RolesPage::dismiss)
             || open.acl.as_mut().is_some_and(acl_page::AclPage::dismiss);
         if dismissed {
             cx.notify();

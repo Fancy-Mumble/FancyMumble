@@ -50,7 +50,11 @@ impl Shell {
     /// The button went down on the large share at `at`.
     pub(super) fn pan_held(&mut self, at: Point<Pixels>) {
         if self.pans() {
-            self.stage.pan.view = self.stage.pan.view.held_at((f32::from(at.x), f32::from(at.y)));
+            self.stage.pan.view = self
+                .stage
+                .pan
+                .view
+                .held_at((f32::from(at.x), f32::from(at.y)));
         }
     }
 
@@ -59,7 +63,11 @@ impl Shell {
         if !self.pans() || !self.stage.pan.view.is_held() {
             return;
         }
-        self.stage.pan.view = self.stage.pan.view.panned_to((f32::from(at.x), f32::from(at.y)));
+        self.stage.pan.view = self
+            .stage
+            .pan
+            .view
+            .panned_to((f32::from(at.x), f32::from(at.y)));
         self.keep_in_sight();
         cx.notify();
     }
@@ -88,7 +96,11 @@ impl Shell {
             ScrollDelta::Pixels(delta) => (f32::from(delta.x), f32::from(delta.y)),
             ScrollDelta::Lines(delta) => (delta.x * LINE, delta.y * LINE),
         };
-        let by = if event.modifiers.shift { (y, x) } else { (x, y) };
+        let by = if event.modifiers.shift {
+            (y, x)
+        } else {
+            (x, y)
+        };
         cx.stop_propagation();
         self.pan_by(by, cx);
     }

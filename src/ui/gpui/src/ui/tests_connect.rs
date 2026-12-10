@@ -82,10 +82,10 @@ fn a_double_click_on_an_identity_connects_as_it(cx: &mut TestAppContext) {
 
 /// Nothing is asked for until a server has turned the user away for want
 /// of it, and then only that: a password where the password was wrong, a
-/// code where the account has a second factor. Both are asked for in the
-/// card of the identity they are wanted of.
+/// code where the account has a second factor. Both are asked for in a
+/// dialog over the page, as the web UI asks: never in the identity's card.
 #[gpui::test]
-fn what_a_server_wants_is_asked_for_in_the_identitys_own_card(cx: &mut TestAppContext) {
+fn what_a_server_wants_is_asked_for_in_a_dialog(cx: &mut TestAppContext) {
     const PASSWORD: &str = "input-Password";
     const CODE: &str = "input-6-digit code from your authenticator app";
     let (shell, engine, cx) = shell_on(DemoEngine::disconnected(), cx);
@@ -102,12 +102,27 @@ fn what_a_server_wants_is_asked_for_in_the_identitys_own_card(cx: &mut TestAppCo
 
     engine.refuse(Wanted::Password, "wrong password");
     cx.run_until_parked();
+    let dialog = cx.debug_bounds("challenge").expect("a dialog asks");
     let card = cx.debug_bounds("identity-magical-work").expect("the card");
-    let field = cx.debug_bounds(PASSWORD).expect("the password is asked for");
-    assert!(card.contains(&field.origin) && card.contains(&field.bottom_right()));
+    let field = cx
+        .debug_bounds(PASSWORD)
+        .expect("the password is asked for");
+    assert!(dialog.contains(&field.origin) && dialog.contains(&field.bottom_right()));
+    assert!(
+        !(card.contains(&field.origin) && card.contains(&field.bottom_right())),
+        "not in the identity's card"
+    );
     let said = cx.debug_bounds("refusal").expect("why, beside it");
-    assert!(card.contains(&said.origin));
-    assert!(cx.debug_bounds(CODE).is_none(), "no second factor was asked for");
+    assert!(dialog.contains(&said.origin));
+    assert!(
+        cx.debug_bounds(CODE).is_none(),
+        "no second factor was asked for"
+    );
+    // The password can be remembered for this saved identity.
+    click(cx, "challenge-remember");
+    shell.read_with(cx, |shell, _| assert!(shell.secrets.remember));
+    click(cx, "challenge-remember");
+    shell.read_with(cx, |shell, _| assert!(!shell.secrets.remember));
 
     // The password was right and the account has a second factor: the
     // code is asked for, and the password is still there to go with it.
@@ -116,6 +131,10 @@ fn what_a_server_wants_is_asked_for_in_the_identitys_own_card(cx: &mut TestAppCo
     engine.refuse(Wanted::Code, "a code is needed");
     cx.run_until_parked();
     assert!(cx.debug_bounds(CODE).is_some());
+    assert!(
+        cx.debug_bounds("challenge-remember").is_none(),
+        "a code is not remembered"
+    );
     shell.read_with(cx, |shell, cx| {
         assert_eq!(shell.secrets.password.read(cx).text(), "sesame");
     });
@@ -150,5 +169,13 @@ fn what_a_server_wants_is_asked_for_in_the_identitys_own_card(cx: &mut TestAppCo
     // (Asked of the shell: where a field once stood is remembered by the
     // test window after it has gone.)
     click(cx, "server-kumo.jp:64738");
+    shell.read_with(cx, |shell, _| assert!(!shell.secrets.asks()));
+
+    // Cancel lets go of what was asked, as the web UI's dialog does.
+    click(cx, "identity-magical-work");
+    engine.refuse(Wanted::Password, "wrong password");
+    cx.run_until_parked();
+    shell.read_with(cx, |shell, _| assert!(shell.secrets.asks()));
+    click(cx, "challenge-cancel");
     shell.read_with(cx, |shell, _| assert!(!shell.secrets.asks()));
 }

@@ -351,19 +351,26 @@ impl Shell {
                             seen.borrow_mut().seen(bounds, window.content_mask().bounds);
                         },
                         move |bounds, (), window, _| {
-                    // A screen rendering off screen is drawn here, by the
-                    // client; one the system composes lies over this instead.
-                    if let Some(frame) = stage.borrow_mut().frame() {
-                        let _ = window.paint_image(bounds, bounds, Corners::default(), frame, 0, false);
-                    }
-                    // A press anywhere in the client gives it the keyboard
-                    // back from the player.
-                    let keys = Rc::clone(&stage);
-                    window.on_mouse_event(move |_: &MouseDownEvent, phase, _, _| {
-                        if phase == DispatchPhase::Capture {
-                            keys.borrow_mut().release_keys();
-                        }
-                    });
+                            // A screen rendering off screen is drawn here, by the
+                            // client; one the system composes lies over this instead.
+                            if let Some(frame) = stage.borrow_mut().frame() {
+                                let _ = window.paint_image(
+                                    bounds,
+                                    bounds,
+                                    Corners::default(),
+                                    frame,
+                                    0,
+                                    false,
+                                );
+                            }
+                            // A press anywhere in the client gives it the keyboard
+                            // back from the player.
+                            let keys = Rc::clone(&stage);
+                            window.on_mouse_event(move |_: &MouseDownEvent, phase, _, _| {
+                                if phase == DispatchPhase::Capture {
+                                    keys.borrow_mut().release_keys();
+                                }
+                            });
                         },
                     )
                     .size_full(),
@@ -399,7 +406,6 @@ impl Shell {
         let shell = cx.weak_entity();
         let watch = canvas(
             move |_, window, cx| {
-                screens.settle(window);
                 if let Some(stage) = stage
                     && stage.borrow_mut().settle(window)
                 {
@@ -409,13 +415,18 @@ impl Shell {
                         let _ = shell.update(cx, |shell, _| shell.video_unseen());
                     });
                 }
+                // After the player is placed: what that moved reaches the
+                // system in this frame.
+                screens.settle(window);
             },
             |_, (), _, _| {},
         )
         .absolute()
         .size_0()
         .into_any_element();
-        let large = playing.is_some_and(|playing| playing.large).then(|| self.large_video(cx));
+        let large = playing
+            .is_some_and(|playing| playing.large)
+            .then(|| self.large_video(cx));
         large.into_iter().chain([watch]).collect()
     }
 
@@ -454,7 +465,15 @@ impl Shell {
     /// The surface what floats over the window is drawn on while a video
     /// plays, above it.
     pub(super) fn video_overlay(&self) -> Option<gpui::CompositionSurfaceId> {
-        self.panels.embeds.playing.as_ref()?.live.as_ref()?.stage.borrow().overlay()
+        self.panels
+            .embeds
+            .playing
+            .as_ref()?
+            .live
+            .as_ref()?
+            .stage
+            .borrow()
+            .overlay()
     }
 
     /// The video playing, for the tests.

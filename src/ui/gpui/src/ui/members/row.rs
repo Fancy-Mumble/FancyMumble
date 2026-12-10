@@ -197,8 +197,11 @@ impl Shell {
                 shell.open_user_menu(session, event.position, cx);
             }),
         )
+        // A double click goes to Friends, with the conversation with them.
         .on_click(cx.listener(move |shell, event: &gpui::ClickEvent, _, cx| {
-            shell.pin_card(session, Some(event.position()), cx);
+            if !shell.clicked_user(session, event.click_count(), cx) {
+                shell.pin_card(session, Some(event.position()), cx);
+            }
         }))
         .when(own, |row| {
             row.child(

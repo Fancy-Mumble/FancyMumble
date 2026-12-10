@@ -157,7 +157,11 @@ impl Shares {
     /// What the stage shows of `channel`: one's own share first, then the
     /// others' in the order they began, of those `in_channel` says are
     /// there.
-    pub(crate) fn shown(&self, own: Option<Session>, in_channel: impl Fn(Session) -> bool) -> Vec<Shown> {
+    pub(crate) fn shown(
+        &self,
+        own: Option<Session>,
+        in_channel: impl Fn(Session) -> bool,
+    ) -> Vec<Shown> {
         let mut shown = Vec::new();
         if let (Some(mine), Some(session)) = (&self.own, own) {
             shown.push(Shown {
@@ -212,8 +216,14 @@ impl Shares {
 
     /// The local user began sharing, as `own` says, to `members` of its
     /// channel; it is shown large.
-    pub(crate) fn begin_own(&mut self, own: Own, session: Session, members: impl IntoIterator<Item = Session>) {
-        self.announcer.announced(own.channel, members, Instant::now());
+    pub(crate) fn begin_own(
+        &mut self,
+        own: Own,
+        session: Session,
+        members: impl IntoIterator<Item = Session>,
+    ) {
+        self.announcer
+            .announced(own.channel, members, Instant::now());
         self.own = Some(own);
         self.focus = Some(session);
     }
@@ -271,27 +281,56 @@ mod tests {
 
     fn on(server: &str) -> Shares {
         let mut shares = Shares::default();
-        assert!(!shares.on_server(Some(server.to_owned().into())), "the first is no change");
+        assert!(
+            !shares.on_server(Some(server.to_owned().into())),
+            "the first is no change"
+        );
         shares
     }
 
     #[test]
     fn several_people_share_at_once_in_the_order_they_began() {
         let mut shares = on("s1");
-        assert_eq!(shares.heard(&said(3, SignalKind::Start, "")), Change::Began(3));
-        assert_eq!(shares.heard(&said(2, SignalKind::Start, "")), Change::Began(2));
-        assert_eq!(shares.heard(&said(3, SignalKind::Start, "")), Change::Nothing, "said again");
+        assert_eq!(
+            shares.heard(&said(3, SignalKind::Start, "")),
+            Change::Began(3)
+        );
+        assert_eq!(
+            shares.heard(&said(2, SignalKind::Start, "")),
+            Change::Began(2)
+        );
+        assert_eq!(
+            shares.heard(&said(3, SignalKind::Start, "")),
+            Change::Nothing,
+            "said again"
+        );
         let camera = Tracks::of([Content::Screen, Content::Camera]).payload();
-        assert_eq!(shares.heard(&said(3, SignalKind::Start, &camera)), Change::Changed(3));
+        assert_eq!(
+            shares.heard(&said(3, SignalKind::Start, &camera)),
+            Change::Changed(3)
+        );
         let shown = shares.shown(Some(1), |_| true);
-        assert_eq!(shown.iter().map(|each| each.session).collect::<Vec<_>>(), [3, 2]);
+        assert_eq!(
+            shown.iter().map(|each| each.session).collect::<Vec<_>>(),
+            [3, 2]
+        );
         assert_eq!(shares.focused(&shown).map(|each| each.session), Some(3));
         shares.focus(2);
         assert_eq!(shares.focused(&shown).map(|each| each.session), Some(2));
-        assert_eq!(shares.heard(&said(2, SignalKind::Stop, "")), Change::Ended(2));
+        assert_eq!(
+            shares.heard(&said(2, SignalKind::Stop, "")),
+            Change::Ended(2)
+        );
         let shown = shares.shown(Some(1), |_| true);
-        assert_eq!(shares.focused(&shown).map(|each| each.session), Some(3), "back to the first");
-        assert_eq!(shares.heard(&said(2, SignalKind::Stop, "")), Change::Nothing);
+        assert_eq!(
+            shares.focused(&shown).map(|each| each.session),
+            Some(3),
+            "back to the first"
+        );
+        assert_eq!(
+            shares.heard(&said(2, SignalKind::Stop, "")),
+            Change::Nothing
+        );
     }
 
     #[test]
@@ -302,10 +341,17 @@ mod tests {
         shares.begin_own(own(1), 1, [1, 3]);
         let shown = shares.shown(Some(1), |session| session != 4);
         assert_eq!(
-            shown.iter().map(|each| (each.session, each.whose)).collect::<Vec<_>>(),
+            shown
+                .iter()
+                .map(|each| (each.session, each.whose))
+                .collect::<Vec<_>>(),
             [(1, Whose::Mine), (3, Whose::Theirs)]
         );
-        assert_eq!(shares.focused(&shown).map(|each| each.session), Some(1), "one's own, large");
+        assert_eq!(
+            shares.focused(&shown).map(|each| each.session),
+            Some(1),
+            "one's own, large"
+        );
         assert!(shares.is_live(1, Some(1)));
     }
 
@@ -320,7 +366,10 @@ mod tests {
         assert_eq!(shown[0].whose, Whose::MineElsewhere);
         assert!(shares.is_live(1, Some(1)));
         // Its STOP, when that device stops or leaves, ends it here.
-        assert_eq!(shares.heard(&said(1, SignalKind::Stop, "")), Change::Ended(1));
+        assert_eq!(
+            shares.heard(&said(1, SignalKind::Stop, "")),
+            Change::Ended(1)
+        );
         assert!(!shares.shared_elsewhere(Some(1)));
     }
 

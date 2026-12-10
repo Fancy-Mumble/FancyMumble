@@ -9,6 +9,7 @@ pub(crate) mod accounts;
 mod actions;
 mod admin;
 mod admin_pages;
+mod album;
 pub(crate) mod aside;
 mod band;
 mod band_tabs;
@@ -17,8 +18,8 @@ mod certificates;
 mod channel_form;
 mod channel_sheet;
 mod connect;
-mod cropper;
 mod conversation;
+mod cropper;
 mod devices;
 mod embeds;
 mod emoji;
@@ -44,73 +45,86 @@ mod mention;
 mod menu;
 mod mover;
 mod onboarding;
-mod picker;
-mod pins;
-mod playing;
-pub(crate) mod placed;
 mod pages;
+mod picker;
+mod picking;
+mod pins;
+pub(crate) mod placed;
+mod playing;
+mod profile_page;
 mod prose;
 mod rail;
-mod rich_text;
-mod video_card;
+mod rail_arrange;
 mod reconnect;
+mod rich_text;
 mod server_editor;
 mod settings;
+mod shared_picture;
 mod sidebar;
 mod sounds;
 mod speaker;
 mod stage;
 mod staged;
-mod uploads;
-mod shared_picture;
-mod album;
-#[cfg(test)]
-mod tests_share;
-#[cfg(test)]
-mod tests_share_windows;
-#[cfg(test)]
-mod tests_share_feeds;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod tests_connect;
-#[cfg(test)]
-mod tests_embeds;
-#[cfg(test)]
-mod tests_player;
-#[cfg(test)]
-mod tests_format_bar;
-#[cfg(test)]
-mod tests_channel_sheet;
-#[cfg(test)]
-mod tests_keyboard;
-#[cfg(test)]
-mod tests_livery;
-#[cfg(test)]
-mod tests_tray;
-#[cfg(test)]
-mod tests_dock;
-#[cfg(test)]
 mod tests_admin_pages;
 #[cfg(test)]
-mod tests_settings;
-#[cfg(test)]
-mod tests_themes;
-#[cfg(test)]
-mod tests_uploads;
-#[cfg(test)]
-mod tests_settings_profile;
-#[cfg(test)]
-mod tests_words;
-#[cfg(test)]
-mod tests_profile;
-mod profile_page;
-#[cfg(test)]
-mod tests_page;
+mod tests_album;
 #[cfg(test)]
 mod tests_bodies;
 #[cfg(test)]
+mod tests_channel_sheet;
+#[cfg(test)]
+mod tests_connect;
+#[cfg(test)]
+mod tests_dock;
+#[cfg(test)]
+mod tests_embeds;
+#[cfg(test)]
+mod tests_format_bar;
+#[cfg(test)]
+mod tests_gif;
+#[cfg(test)]
+mod tests_keyboard;
+#[cfg(test)]
+mod tests_legacy;
+#[cfg(test)]
+mod tests_livery;
+#[cfg(test)]
 mod tests_members;
+#[cfg(test)]
+mod tests_page;
+#[cfg(test)]
+mod tests_player;
+#[cfg(test)]
+mod tests_profile;
+#[cfg(test)]
+mod tests_rail;
+#[cfg(test)]
+mod tests_settings;
+#[cfg(test)]
+mod tests_settings_more;
+#[cfg(test)]
+mod tests_settings_profile;
+#[cfg(test)]
+mod tests_settings_real;
+#[cfg(test)]
+mod tests_share;
+#[cfg(test)]
+mod tests_share_feeds;
+#[cfg(test)]
+mod tests_share_windows;
+#[cfg(test)]
+mod tests_shared_picture;
+#[cfg(test)]
+mod tests_sharing;
+#[cfg(test)]
+mod tests_themes;
+#[cfg(test)]
+mod tests_tray;
+#[cfg(test)]
+mod tests_uploads;
 #[cfg(test)]
 mod tests_user_devices;
 #[cfg(test)]
@@ -120,23 +134,13 @@ mod tests_voice_message;
 #[cfg(test)]
 mod tests_voice_settings;
 #[cfg(test)]
-mod tests_gif;
-#[cfg(test)]
-mod tests_legacy;
-#[cfg(test)]
-mod tests_shared_picture;
-#[cfg(test)]
-mod tests_album;
-#[cfg(test)]
-mod tests_sharing;
-#[cfg(test)]
-mod tests_settings_real;
-#[cfg(test)]
-mod tests_settings_more;
+mod tests_words;
 pub(crate) mod text_input;
 mod toasts;
 mod tray;
+mod uploads;
 mod user_sheet;
+mod video_card;
 mod voice_messages;
 mod welcome;
 mod widgets;
@@ -359,6 +363,10 @@ impl Panels {
     fn keeping(stored: &Settings) -> Self {
         Self {
             friends: friends::Friends {
+                clicked: None,
+                search: None,
+                back: None,
+                returning: None,
                 open: false,
                 kept: stored.friends.clone(),
             },
@@ -458,6 +466,8 @@ struct Chrome {
     /// Where the user's own dock was last drawn: the sheet over it grows
     /// out of it.
     dock: std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+    /// Where the rail was last drawn, and the server being carried along it.
+    rail_drag: std::rc::Rc<rail::RailDrag>,
 }
 
 impl Chrome {
@@ -493,6 +503,7 @@ impl Chrome {
             tray: None,
             asides: aside::Asides::remembering(stored.asides.clone()),
             dock: std::rc::Rc::default(),
+            rail_drag: std::rc::Rc::default(),
         }
     }
 }
@@ -623,6 +634,8 @@ pub(crate) struct Shell {
     /// The identity picked to connect as, once one was.
     selected_identity: Option<gpui::SharedString>,
     server_search: Entity<TextInput>,
+    /// How the rail's servers are grouped and narrowed.
+    arrange: rail_arrange::Arrange,
     /// The server's password, for the connect about to be made.
     secrets: connect::Secrets,
     /// The add/edit dialog, while it is open.
@@ -869,6 +882,12 @@ impl Shell {
         let events = Self::listen(engine.events(), cx);
         let stored = store.as_ref().map(Store::settings).unwrap_or_default();
         let chrome = Chrome::remembering(&stored, store.as_ref());
+        let (arrange, arranging) = rail_arrange::Arrange::new(
+            stored.server_groups.clone(),
+            stored.server_order.clone(),
+            cx,
+        );
+        subscriptions.extend(arranging);
         settings::apply_kept(&stored, engine.as_ref(), cx);
         let mut shell = Self {
             snapshot: Snapshot::disconnected(),
@@ -910,6 +929,7 @@ impl Shell {
             livery: crate::livery::Landing::default(),
             selected_identity: None,
             server_search,
+            arrange,
             secrets: connect::Secrets::new(password, cx),
             editor: None,
             notice: None,
@@ -1173,6 +1193,10 @@ impl Shell {
         self.welcome_dismissed = false;
         self.follow_current_channel(None);
         self.reload_messages(cx);
+        // Back from Friends: to the conversation that was open here.
+        if let Some(conversation) = self.panels.friends.returning.take() {
+            self.go_back_to(conversation, cx);
+        }
     }
 
     /// Whether the connect screen is what the window shows: not on a
@@ -1259,6 +1283,7 @@ impl Shell {
                 .and_then(crate::picture::picture)
                 .map(Arc::new);
         }
+        self.read_older_pictures(subject, html, cx);
     }
 
     pub(super) fn show_about(&mut self, subject: Subject, cx: &mut Context<Self>) {
@@ -1990,6 +2015,10 @@ impl Shell {
                 }
             }
             "editor" => self.open_editor(None, None, window, cx),
+            // `menu:channel` and the like: see `menu::open_menu_for_inspection`.
+            menu if menu.starts_with("menu:") => {
+                self.open_menu_for_inspection(&menu["menu:".len()..], cx);
+            }
             // `share:popout` and the like: see `stage::inspect`.
             share if share.starts_with("share:") => {
                 self.open_share_for_inspection(&share["share:".len()..], cx);
@@ -2038,10 +2067,11 @@ impl Shell {
         if self.dismiss_admin_page(cx) {
             return;
         }
-        if self.panels.later.take().is_some()
-            || std::mem::take(&mut self.panels.friends.open)
-            || std::mem::take(&mut self.panels.settings.open)
-        {
+        if self.panels.friends.open {
+            self.close_friends(cx);
+            return;
+        }
+        if self.panels.later.take().is_some() || std::mem::take(&mut self.panels.settings.open) {
             cx.notify();
             return;
         }
@@ -2297,6 +2327,15 @@ impl Shell {
     /// key that is to become it.
     fn on_key_down(&mut self, event: &gpui::KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
+        // Words picked out of a message: copied, as anywhere else.
+        if key == "c"
+            && event.keystroke.modifiers.secondary(cx)
+            && let Some(words) = picking::picked_text()
+        {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(words));
+            cx.stop_propagation();
+            return;
+        }
         // While a picture is open the arrows go from picture to picture.
         if self.lightbox.is_some() && self.lightbox_key(key, cx) {
             cx.stop_propagation();
@@ -2466,6 +2505,8 @@ impl Shell {
             auto_connect: name(&self.chrome.auto_connect),
             friends: self.panels.friends.kept.clone(),
             hide_empty: self.chrome.hide_empty,
+            server_groups: self.arrange.groups.clone(),
+            server_order: self.arrange.order.clone(),
             hide_offline: !self.panels.members.show_offline,
             privacy: self.panels.settings.privacy,
             sounds: self.panels.settings.sounds.clone(),
@@ -2513,6 +2554,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.let_go_of_large();
         self.livery_before_drawing(cx);
+        self.secrets.take_focus(window, cx);
         let theme = ActiveTheme::get(cx);
         // Only when it changes: setting a title is a round trip to the
         // window system.
@@ -2528,6 +2570,23 @@ impl Render for Shell {
             .size_full()
             .relative()
             .track_focus(&self.focus)
+            // A press anywhere lets go of what was picked to copy, before
+            // the text it lands in (if any) starts a pick of its own.
+            .capture_any_mouse_down(|event, window, _| {
+                // Not a right press: that opens the menu that copies it.
+                if event.button == gpui::MouseButton::Left && picking::clear() {
+                    window.refresh();
+                }
+            })
+            // A pick follows the pointer wherever it is dragged.
+            .on_mouse_move(|event: &gpui::MouseMoveEvent, window, _| {
+                if event.pressed_button == Some(gpui::MouseButton::Left)
+                    && picking::dragged(event.position)
+                {
+                    window.refresh();
+                }
+            })
+            .on_mouse_up(gpui::MouseButton::Left, |_, _, _| picking::released())
             // Before any field sees the key: push to talk works while typing.
             .capture_key_down(cx.listener(Self::on_key_down))
             .capture_key_up(cx.listener(Self::on_key_up))
@@ -2545,7 +2604,7 @@ impl Render for Shell {
             .when_some(theme.c.window_line, |shell, line| {
                 shell.border_1().border_color(line)
             })
-            .child(kit::backdrop(&theme.c.window, theme.c.bg0, px(0.0), None))
+            .child(kit::backdrop(&theme.c.window, theme.c.bg0, px(0.0)))
             .when(theme.skin.band, |shell| {
                 shell.child(band::render(self, &theme, window, cx))
             })
@@ -2576,17 +2635,28 @@ impl Shell {
                 // Not on a server, or adding one: the saved ones, and
                 // the way onto one. The rail stays while there are
                 // servers to go back to.
-                body.when(!self.snapshot.sessions.is_empty() && self.rail_drawn(theme), |body| {
-                    body.child(rail::render(self, theme, cx))
-                })
+                body.when(
+                    !self.snapshot.sessions.is_empty() && self.rail_drawn(theme),
+                    |body| body.child(rail::render(self, theme, cx)),
+                )
                 .child(connect::server_column(self, theme, cx))
                 .child(connect::landing(self, theme, cx))
             } else {
-                body.when(self.rail_drawn(theme), |body| body.child(rail::render(self, theme, cx)))
-                    .when(!self.chrome.column_hidden, |body| {
-                        body.child(sidebar::render(self, theme, cx))
-                    })
-                    .child(conversation::render(self, theme, window, cx))
+                body.when(self.rail_drawn(theme), |body| {
+                    body.child(rail::render(self, theme, cx))
+                })
+                // Friends takes the channel column's place, beside the
+                // conversation it opened.
+                .map(|body| {
+                    if self.panels.friends.open {
+                        body.child(friends::render(self, theme, cx))
+                    } else {
+                        body.when(!self.chrome.column_hidden, |body| {
+                            body.child(sidebar::render(self, theme, cx))
+                        })
+                    }
+                })
+                .child(conversation::render(self, theme, window, cx))
             }
         })
     }
@@ -2646,15 +2716,14 @@ impl Shell {
             .when_some(self.panels.later.as_ref(), |shell, panel| {
                 shell.child(later::render(self, panel, theme, cx))
             })
-            .when(self.panels.friends.open, |shell| {
-                shell.child(friends::render(self, theme, cx))
-            })
             .when(self.panels.certs.open, |shell| {
                 shell.child(certificates::render(self, theme, cx))
             })
             .when_some(self.editor.as_ref(), |shell, editor| {
                 shell.child(server_editor::render(editor, theme, cx))
             })
+            // What the server turned the user away for want of.
+            .children(connect::challenge(self, theme, cx))
             .when(self.emoji_for.is_some(), |shell| {
                 shell.child(emoji::render(self, theme, cx))
             })
@@ -2682,7 +2751,6 @@ impl Shell {
                 Subject::User(_) if !info.sheet => {
                     shell.children(card::render(self, info, theme, window, cx))
                 }
-                Subject::User(_) => shell.children(user_sheet::render(self, info, theme, window, cx)),
                 // A channel gone from the tree has nothing left to describe.
                 Subject::Channel(id) => shell.children(
                     self.snapshot
@@ -2693,6 +2761,9 @@ impl Shell {
                             channel_sheet::render(self, info, channel, theme, window, cx)
                         }),
                 ),
+                Subject::User(_) => {
+                    shell.children(user_sheet::render(self, info, theme, window, cx))
+                }
                 _ => shell.child(menu::render_info(self, info, theme, cx)),
             })
     }

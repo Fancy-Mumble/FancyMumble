@@ -62,17 +62,12 @@ pub(super) fn render(
                 .pb(px(10.0))
                 .child(heading(&t!("SETTINGS"), 10.0, theme))
                 .child(
-                    div()
-                        .px(px(10.0))
-                        .flex()
-                        .flex_col()
-                        .gap(px(1.0))
-                        .children(
-                            Page::ALL
-                                .into_iter()
-                                .filter(|page| page.shown(shell))
-                                .map(|page| entry(page, Some(page) == open, theme, cx)),
-                        ),
+                    div().px(px(10.0)).flex().flex_col().gap(px(1.0)).children(
+                        Page::ALL
+                            .into_iter()
+                            .filter(|page| page.shown(shell))
+                            .map(|page| entry(page, Some(page) == open, theme, cx)),
+                    ),
                 )
                 .children(administration(shell, theme, cx)),
         ))
@@ -122,17 +117,13 @@ fn administration(
     Some(
         div()
             .child(heading(&t!("SERVER ADMIN"), 16.0, theme))
-            .child(
-                div()
-                    .px(px(10.0))
-                    .flex()
-                    .flex_col()
-                    .gap(px(1.0))
-                    .children(entries.into_iter().map(|admin| {
-                        let open = matches!(admin, Admin::Page(page) if shell.admin_page() == Some(page));
-                        admin.entry(open, theme, cx)
-                    })),
-            ),
+            .child(div().px(px(10.0)).flex().flex_col().gap(px(1.0)).children(
+                entries.into_iter().map(|admin| {
+                    let open =
+                        matches!(admin, Admin::Page(page) if shell.admin_page() == Some(page));
+                    admin.entry(open, theme, cx)
+                }),
+            )),
     )
 }
 

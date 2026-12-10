@@ -58,7 +58,12 @@ fn subject(rule: &AclRule) -> SharedString {
 }
 
 /// The tab.
-pub(super) fn render(page: &AclPage, acl: &Acl, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement {
+pub(super) fn render(
+    page: &AclPage,
+    acl: &Acl,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
     let root = acl.channel == 0;
     let head = div()
         .mb(px(10.0))
@@ -84,14 +89,26 @@ pub(super) fn render(page: &AclPage, acl: &Acl, theme: &Theme, cx: &mut Context<
             .flex()
             .flex_col()
             .gap(px(6.0))
-            .children(acl.rules.iter().enumerate().map(|(at, rule)| card(page, at, rule, root, theme, cx)))
+            .children(
+                acl.rules
+                    .iter()
+                    .enumerate()
+                    .map(|(at, rule)| card(page, at, rule, root, theme, cx)),
+            )
             .into_any_element()
     };
     div().child(head).child(body).into_any_element()
 }
 
 /// One rule's card: its head, and when open, all of it.
-fn card(page: &AclPage, at: usize, rule: &AclRule, root: bool, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement {
+fn card(
+    page: &AclPage,
+    at: usize,
+    rule: &AclRule,
+    root: bool,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
     let open = page.rule.as_ref().filter(|fields| fields.at == at);
     let id = SharedString::from(format!("acl-rule-{at}"));
     let selector = id.clone();
@@ -105,7 +122,15 @@ fn card(page: &AclPage, at: usize, rule: &AclRule, root: bool, theme: &Theme, cx
         .gap(px(8.0))
         .cursor_pointer()
         .on_click(cx.listener(move |shell, _, _, cx| shell.open_acl_rule(at, cx)))
-        .child(icon(if open.is_some() { "chevron-down" } else { "chevron-right" }, 11.0, theme.c.muted))
+        .child(icon(
+            if open.is_some() {
+                "chevron-down"
+            } else {
+                "chevron-right"
+            },
+            11.0,
+            theme.c.muted,
+        ))
         .child(
             div()
                 .flex_1()
@@ -117,13 +142,20 @@ fn card(page: &AclPage, at: usize, rule: &AclRule, root: bool, theme: &Theme, cx
         )
         .map(|head| {
             if rule.inherited {
-                head.child(div().text_size(px(10.5)).text_color(theme.c.dim).child(t!("Inherited")))
+                head.child(
+                    div()
+                        .text_size(px(10.5))
+                        .text_color(theme.c.dim)
+                        .child(t!("Inherited")),
+                )
             } else {
                 head.child(
                     IconButton::at("acl-rule-remove", at, "x")
                         .size(24.0)
                         .glyph_size(12.0)
-                        .on_click(cx.listener(move |shell, _, _, cx| shell.remove_acl_page_rule(at, cx))),
+                        .on_click(
+                            cx.listener(move |shell, _, _, cx| shell.remove_acl_page_rule(at, cx)),
+                        ),
                 )
             }
         });
@@ -139,7 +171,14 @@ fn card(page: &AclPage, at: usize, rule: &AclRule, root: bool, theme: &Theme, cx
 
 /// A tick box and what it means, a place for the keyboard where it can be
 /// changed.
-fn tick(id: SharedString, says: SharedString, on: bool, locked: bool, flip: impl Fn(&mut Shell, &mut Context<Shell>) + 'static, cx: &mut Context<Shell>) -> AnyElement {
+fn tick(
+    id: SharedString,
+    says: SharedString,
+    on: bool,
+    locked: bool,
+    flip: impl Fn(&mut Shell, &mut Context<Shell>) + 'static,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
     let selector = id.clone();
     let row = div()
         .id(ElementId::Name(id.clone()))
@@ -195,8 +234,16 @@ fn opened(
             .mb(px(12.0))
             .flex()
             .gap(px(10.0))
-            .child(labelled(t!("Group"), TextBox::new(fields.group.clone()).named("acl-rule-group"), theme))
-            .child(labelled(t!("User ID"), TextBox::new(fields.account.clone()).named("acl-rule-user"), theme))
+            .child(labelled(
+                t!("Group"),
+                TextBox::new(fields.group.clone()).named("acl-rule-group"),
+                theme,
+            ))
+            .child(labelled(
+                t!("User ID"),
+                TextBox::new(fields.account.clone()).named("acl-rule-user"),
+                theme,
+            ))
     });
     div()
         .px(px(12.0))
@@ -214,13 +261,25 @@ fn opened(
 fn labelled(label: SharedString, field: TextBox, theme: &Theme) -> impl IntoElement + use<> {
     div()
         .flex_1()
-        .child(div().mb(px(4.0)).text_size(px(11.0)).text_color(theme.c.muted).child(label))
+        .child(
+            div()
+                .mb(px(4.0))
+                .text_size(px(11.0))
+                .text_color(theme.c.muted)
+                .child(label),
+        )
         .child(field)
 }
 
 /// Each permission, and whether the rule allows it and whether it denies
 /// it.
-fn grid(at: usize, rule: &AclRule, root: bool, theme: &Theme, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
+fn grid(
+    at: usize,
+    rule: &AclRule,
+    root: bool,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement + use<> {
     let head = |words: SharedString, centred: bool| {
         div()
             .pb(px(5.0))
@@ -253,9 +312,10 @@ fn grid(at: usize, rule: &AclRule, root: bool, theme: &Theme, cx: &mut Context<S
                     .flex()
                     .justify_center()
                     .when(!locked, |tick| {
-                        tick.cursor_pointer().on_click(cx.listener(move |shell, _, _, cx| {
-                            shell.flip_acl_bit(at, bit, deny, cx);
-                        }))
+                        tick.cursor_pointer()
+                            .on_click(cx.listener(move |shell, _, _, cx| {
+                                shell.flip_acl_bit(at, bit, deny, cx);
+                            }))
                     })
                     .when(locked, |tick| tick.opacity(0.5))
                     .child(TickBox::new(on));
@@ -265,7 +325,13 @@ fn grid(at: usize, rule: &AclRule, root: bool, theme: &Theme, cx: &mut Context<S
                 .flex()
                 .items_center()
                 .text_size(px(11.5))
-                .child(div().flex_1().min_w_0().truncate().child(SharedString::new_static(name)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(SharedString::new_static(name)),
+                )
                 .child(cell("allow", allowed, false, cx))
                 .child(cell("deny", denied, true, cx))
         })

@@ -237,7 +237,13 @@ impl RenderOnce for Avatar {
                         .left(px(-width))
                         .size(px(size + width * 2.0))
                         .rounded(radius + px(width))
-                        .map(|ring| if width < 2.0 { ring.border_1() } else { ring.border_2() })
+                        .map(|ring| {
+                            if width < 2.0 {
+                                ring.border_1()
+                            } else {
+                                ring.border_2()
+                            }
+                        })
                         .border_color(color),
                 )
             })

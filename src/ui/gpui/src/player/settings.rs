@@ -21,8 +21,14 @@ pub(crate) const ARGUMENTS: &[(&str, &str)] = &[
         "no Edge extras, sound in the main process, one renderer for the page and the \
          player it frames",
     ),
-    ("--disable-site-isolation-trials", "one renderer, with the line above"),
-    ("--renderer-process-limit=1", "one renderer, with the lines above"),
+    (
+        "--disable-site-isolation-trials",
+        "one renderer, with the line above",
+    ),
+    (
+        "--renderer-process-limit=1",
+        "one renderer, with the lines above",
+    ),
     (
         "--disable-extensions --disable-background-networking --disable-component-update --no-pings",
         "nothing fetched that nobody asked for",

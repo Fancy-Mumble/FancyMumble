@@ -251,11 +251,16 @@ mod tests {
             .kept_in((1920.0, 1080.0), (800.0, 600.0));
         assert_eq!(view.offset(), (-40.0, -10.0));
         assert!(!view.released(), "moved, so not a click");
-        let far = view.moved_by((-5000.0, 5000.0)).kept_in((1920.0, 1080.0), (800.0, 600.0));
+        let far = view
+            .moved_by((-5000.0, 5000.0))
+            .kept_in((1920.0, 1080.0), (800.0, 600.0));
         assert_eq!(far.offset(), (-560.0, 240.0), "no further than its edges");
         // Smaller than its room: it stays in the middle.
         assert_eq!(
-            View::default().moved_by((30.0, 30.0)).kept_in((640.0, 360.0), (800.0, 600.0)).offset(),
+            View::default()
+                .moved_by((30.0, 30.0))
+                .kept_in((640.0, 360.0), (800.0, 600.0))
+                .offset(),
             (0.0, 0.0)
         );
     }

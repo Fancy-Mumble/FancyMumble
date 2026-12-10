@@ -136,26 +136,29 @@ pub(super) fn render(
     let mover = shell.panels.mover.as_ref()?;
     let title = format!("Move {} to…", shell.moved_name(mover.moved));
     let rooms = shell.destinations(mover, cx);
-    let list = crate::ui::kit::ScrollArea::div("mover-list", div()
-        .id("mover-list")
-        .max_h(px(320.0))
-        .overflow_y_scroll()
-        .flex()
-        .flex_col()
-        .gap(px(1.0))
-        .children(rooms.into_iter().map(|(id, name, depth)| {
-            #[expect(clippy::cast_precision_loss, reason = "a tree is a few channels deep")]
-            let indent = px(14.0 * depth as f32);
-            div().pl(indent).child(
-                // Each its own: rows that share a name share what is known of
-                // a press on them.
-                MenuItem::new(("mover-room", id as usize), name)
-                    .selector(format!("move-to-{id}"))
-                    .height(32.0)
-                    .lead(icon("hash", 13.0, theme.c.dim))
-                    .on_click(cx.listener(move |shell, _, _, cx| shell.move_to(id, cx))),
-            )
-        })));
+    let list = crate::ui::kit::ScrollArea::div(
+        "mover-list",
+        div()
+            .id("mover-list")
+            .max_h(px(320.0))
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(px(1.0))
+            .children(rooms.into_iter().map(|(id, name, depth)| {
+                #[expect(clippy::cast_precision_loss, reason = "a tree is a few channels deep")]
+                let indent = px(14.0 * depth as f32);
+                div().pl(indent).child(
+                    // Each its own: rows that share a name share what is known of
+                    // a press on them.
+                    MenuItem::new(("mover-room", id as usize), name)
+                        .selector(format!("move-to-{id}"))
+                        .height(32.0)
+                        .lead(icon("hash", 13.0, theme.c.dim))
+                        .on_click(cx.listener(move |shell, _, _, cx| shell.move_to(id, cx))),
+                )
+            })),
+    );
     Some(
         Dialog::new("mover")
             .title(title)

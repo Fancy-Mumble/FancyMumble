@@ -1,20 +1,20 @@
 //! An engine with nothing behind it: a small server that exists only in
 //! memory, so the view can be drawn, driven and measured on its own.
 
-pub(crate) mod chatter;
-pub(crate) mod livery;
 mod account;
+pub(crate) mod chatter;
 mod directory;
-mod onboarding;
-mod gifs;
 mod file_wire;
+mod gifs;
 mod link_cards;
+pub(crate) mod livery;
+mod onboarding;
 mod profiles;
 mod register;
-mod stats;
 mod shares;
-mod voice;
+mod stats;
 mod uploads;
+mod voice;
 
 use std::sync::Mutex;
 
@@ -1435,7 +1435,12 @@ impl Engine for DemoEngine {
     }
 
     fn recovery_phrase(&self, label: &str) -> Result<String, String> {
-        let held = self.with_state(|state| state.certificates.iter().any(|known| known.as_ref() == label));
+        let held = self.with_state(|state| {
+            state
+                .certificates
+                .iter()
+                .any(|known| known.as_ref() == label)
+        });
         if !held {
             return Err(format!("There is no identity called {label}."));
         }
@@ -1527,10 +1532,7 @@ impl Engine for DemoEngine {
         let key = format!("{host}:{port}");
         let answer = self.with_state(|state| {
             state.liveries.probes.push(key.clone());
-            state
-                .liveries
-                .answering
-                .then(|| state.liveries.held(&key))
+            state.liveries.answering.then(|| state.liveries.held(&key))
         });
         if let Some(livery) = answer {
             self.tell(EngineEvent::LiveryProbed {
@@ -1601,7 +1603,8 @@ impl Engine for DemoEngine {
     fn set_reconnecting(&self, _: bool) {}
 
     fn set_dual_path(&self, sending: bool) {
-        self.dual_path.store(sending, std::sync::atomic::Ordering::Relaxed);
+        self.dual_path
+            .store(sending, std::sync::atomic::Ordering::Relaxed);
     }
 
     fn account_offered(&self) -> bool {
@@ -1620,8 +1623,12 @@ impl Engine for DemoEngine {
     fn offer_account(&self, _: Option<String>) {
         let link = self.desk().offer();
         let account = self.desk().account();
-        self.tell(EngineEvent::Account(crate::engine::AccountNews::Link(Ok(link))));
-        self.tell(EngineEvent::Account(crate::engine::AccountNews::Settings(account)));
+        self.tell(EngineEvent::Account(crate::engine::AccountNews::Link(Ok(
+            link,
+        ))));
+        self.tell(EngineEvent::Account(crate::engine::AccountNews::Settings(
+            account,
+        )));
     }
 
     fn onboarding_offered(&self) -> bool {
@@ -1656,7 +1663,10 @@ impl Engine for DemoEngine {
                 name: name.to_owned(),
                 version: version.to_owned(),
                 description: Some(description.to_owned()),
-                capabilities: asks.iter().map(|capability| (*capability).to_owned()).collect(),
+                capabilities: asks
+                    .iter()
+                    .map(|capability| (*capability).to_owned())
+                    .collect(),
             }
         };
         vec![
@@ -1681,7 +1691,9 @@ impl Engine for DemoEngine {
     fn withdraw_offer(&self, device: String) {
         self.desk().withdraw(&device);
         let account = self.desk().account();
-        self.tell(EngineEvent::Account(crate::engine::AccountNews::Settings(account)));
+        self.tell(EngineEvent::Account(crate::engine::AccountNews::Settings(
+            account,
+        )));
     }
 
     fn retry_now(&self) {
@@ -1932,8 +1944,7 @@ impl Engine for DemoEngine {
             Reach::Link => OpenTo::Link,
             Reach::Password(_) => OpenTo::Password,
         };
-        self.wire
-            .said(&text, &files, open_to != OpenTo::Password);
+        self.wire.said(&text, &files, open_to != OpenTo::Password);
         let lasts = how.lasts.secs();
         self.with_state(|state| {
             let attached: Vec<Attachment> = files
@@ -2167,9 +2178,18 @@ impl Engine for DemoEngine {
         self.elsewhere().whispering = reach.map(|_| slot);
     }
 
-    fn find_user(&self, hash: Option<&str>, name: &str, session: Option<&str>) -> Option<(gpui::SharedString, u32)> {
+    fn find_user(
+        &self,
+        hash: Option<&str>,
+        name: &str,
+        session: Option<&str>,
+    ) -> Option<(gpui::SharedString, u32)> {
         if let Some(hash) = hash
-            && let Some((on, user, _)) = self.elsewhere().people.iter().find(|(_, _, held)| held.as_str() == hash)
+            && let Some((on, user, _)) = self
+                .elsewhere()
+                .people
+                .iter()
+                .find(|(_, _, held)| held.as_str() == hash)
         {
             return Some((on.clone().into(), *user));
         }
@@ -2210,7 +2230,10 @@ impl Engine for DemoEngine {
         // with words, as a server refuses it; the list stays as it was.
         let refused = matches!(action, Action::SetBans(_))
             && !self.with_state(|state| {
-                let root = state.channels.iter().find(|channel| channel.parent.is_none());
+                let root = state
+                    .channels
+                    .iter()
+                    .find(|channel| channel.parent.is_none());
                 root.is_some_and(|root| root.rights.has(crate::rights::Right::BAN))
             });
         self.with_state(|state| {

@@ -4,9 +4,9 @@
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
 use super::kit;
-use crate::engine::Engine as _;
 use super::menu::Command;
 use super::tests::{click, shell};
+use crate::engine::Engine as _;
 
 /// The names the open sheet offers, in order.
 fn offered(shell: &gpui::Entity<super::Shell>, cx: &mut VisualTestContext) -> Vec<String> {
@@ -66,12 +66,17 @@ fn escape_and_a_press_outside_put_the_sheet_away(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
     shell.read_with(cx, |shell, _| assert!(shell.menu.is_none(), "Escape"));
     click(cx, "own-menu");
-    let outside = cx.debug_bounds("menu-backdrop").expect("the backdrop").top_right()
+    let outside = cx
+        .debug_bounds("menu-backdrop")
+        .expect("the backdrop")
+        .top_right()
         + gpui::point(gpui::px(-20.0), gpui::px(20.0));
     cx.simulate_mouse_down(outside, gpui::MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(outside, gpui::MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    shell.read_with(cx, |shell, _| assert!(shell.menu.is_none(), "a press outside"));
+    shell.read_with(cx, |shell, _| {
+        assert!(shell.menu.is_none(), "a press outside")
+    });
 }
 
 #[gpui::test]
@@ -100,7 +105,10 @@ fn each_row_of_the_sheet_does_what_the_web_uis_does(cx: &mut TestAppContext) {
     click(cx, "menu-Server admin");
     shell.read_with(cx, |shell, _| {
         assert!(shell.panels.settings.open, "the settings, under the panel");
-        assert!(shell.admin_page().is_some(), "the page the column lists first");
+        assert!(
+            shell.admin_page().is_some(),
+            "the page the column lists first"
+        );
     });
 }
 
@@ -109,7 +117,9 @@ fn leaving_from_the_sheet_asks_as_the_leave_button_does(cx: &mut TestAppContext)
     let (shell, engine, cx) = shell(cx);
     click(cx, "own-menu");
     click(cx, "menu-Leave server");
-    shell.read_with(cx, |shell, _| assert!(shell.prompt.is_some(), "asked first"));
+    shell.read_with(cx, |shell, _| {
+        assert!(shell.prompt.is_some(), "asked first")
+    });
     assert_eq!(
         engine.snapshot().connection,
         crate::engine::Connection::Connected,
@@ -129,7 +139,10 @@ fn every_row_of_the_sheet_is_a_stop_for_the_keyboard(cx: &mut TestAppContext) {
     }
     for at in 0..rows {
         let stop = format!("menu-item-{at}");
-        assert!(seen.contains(&stop), "{stop} never had the keyboard: {seen:?}");
+        assert!(
+            seen.contains(&stop),
+            "{stop} never had the keyboard: {seen:?}"
+        );
     }
     // Walking it chose nothing.
     shell.read_with(cx, |shell, _| {

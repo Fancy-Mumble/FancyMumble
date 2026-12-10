@@ -24,9 +24,7 @@ use gpui::{
 
 use super::Shell;
 use super::kit::Reachable;
-use super::kit::poster::{
-    self, BAND, BARE_H, CUT_PAD, FULL_H, PAD, ROW_H, SHOP_H, TALL_H, THUMB,
-};
+use super::kit::poster::{self, BAND, BARE_H, CUT_PAD, FULL_H, PAD, ROW_H, SHOP_H, TALL_H, THUMB};
 use crate::engine::{Preview, PreviewPrice};
 use crate::pictures::{Fit, shown};
 use crate::theme::{Cut, Kind, Theme};
@@ -56,7 +54,11 @@ pub(super) fn shape_of(preview: &Preview, size: Option<(u32, u32)>, video: bool)
                 .facts
                 .iter()
                 .any(|(name, _)| name.as_ref() == "sellers");
-        return if compares { Shape::ShopRow } else { Shape::Shop };
+        return if compares {
+            Shape::ShopRow
+        } else {
+            Shape::Shop
+        };
     }
     let Some((width, height)) = size else {
         return if video { Shape::Full } else { Shape::Row };
@@ -342,7 +344,10 @@ fn drawn<'a>(preview: &'a Preview, theme: &Theme) -> Drawn<'a> {
     let size = picture
         .and_then(|picture| crate::picture::dimensions(picture.bytes()))
         .or(picture.and(preview.details.picture_size));
-    let video = preview.kind.as_ref().is_some_and(|kind| kind.as_ref() == "video");
+    let video = preview
+        .kind
+        .as_ref()
+        .is_some_and(|kind| kind.as_ref() == "video");
     let shape = shape_of(preview, size, video);
     let label = source_label(preview);
     let title = preview
@@ -361,8 +366,16 @@ fn drawn<'a>(preview: &'a Preview, theme: &Theme) -> Drawn<'a> {
         title,
         label,
         pads: (
-            if cut == Some(Side::Leading) { CUT_PAD } else { PAD },
-            if cut == Some(Side::Trailing) { CUT_PAD } else { PAD },
+            if cut == Some(Side::Leading) {
+                CUT_PAD
+            } else {
+                PAD
+            },
+            if cut == Some(Side::Trailing) {
+                CUT_PAD
+            } else {
+                PAD
+            },
         ),
     }
 }
@@ -482,7 +495,12 @@ fn poster(
 /// original's size on a piece of art.
 fn chip_note(drawn: &Drawn<'_>) -> Option<String> {
     match drawn.shape {
-        Shape::Full => drawn.preview.details.author.as_ref().map(ToString::to_string),
+        Shape::Full => drawn
+            .preview
+            .details
+            .author
+            .as_ref()
+            .map(ToString::to_string),
         Shape::Contained | Shape::Native => {
             let (width, height) = drawn
                 .preview
@@ -500,9 +518,7 @@ fn chip_note(drawn: &Drawn<'_>) -> Option<String> {
 /// ground where there is none, or a listing's lit stage.
 fn ground(drawn: &Drawn<'_>) -> Option<AnyElement> {
     match (drawn.shape, drawn.picture) {
-        (Shape::Shop | Shape::ShopRow, _) => {
-            Some(poster::layer(&poster::STAGE).into_any_element())
-        }
+        (Shape::Shop | Shape::ShopRow, _) => Some(poster::layer(&poster::STAGE).into_any_element()),
         (Shape::Full, _) if drawn.picture.is_some() => None,
         (_, Some(picture)) => {
             let row = drawn.shape == Shape::Row;
@@ -582,7 +598,9 @@ fn subject(drawn: &Drawn<'_>) -> Option<AnyElement> {
         Shape::Native if height > 0.0 => {
             // Its own pixels, shrunk only to fit 88% across and 76% down.
             let frame_height = (height + 92.0).max(FULL_H - 40.0).min(TALL_H);
-            let scale = (BAND * 0.88 / width).min(frame_height * 0.76 / height).min(1.0);
+            let scale = (BAND * 0.88 / width)
+                .min(frame_height * 0.76 / height)
+                .min(1.0);
             Some(
                 centred()
                     .child(
@@ -840,7 +858,10 @@ mod tests {
         assert_eq!(shape_of(&link, Some((360, 253)), false), Shape::Native);
         assert_eq!(shape_of(&link, None, false), Shape::Row);
         assert_eq!(shape_of(&link, None, true), Shape::Full, "a video");
-        assert_eq!(shape_of(&preview("article"), Some((1200, 630)), false), Shape::Row);
+        assert_eq!(
+            shape_of(&preview("article"), Some((1200, 630)), false),
+            Shape::Row
+        );
         let mut listing = preview("product");
         listing.details.price = Some(PreviewPrice {
             amount: "89.99".into(),
@@ -901,7 +922,10 @@ mod tests {
         let said = |at: &str| ago(at, now).map(|said| said.to_string());
         assert_eq!(said("2023-11-14T12:00:00Z").as_deref(), Some("3 years ago"));
         assert_eq!(said("2026-11-13T12:00:00Z").as_deref(), Some("yesterday"));
-        assert_eq!(said("2026-11-14T11:58:00Z").as_deref(), Some("2 minutes ago"));
+        assert_eq!(
+            said("2026-11-14T11:58:00Z").as_deref(),
+            Some("2 minutes ago")
+        );
         assert_eq!(said("last Tuesday"), None);
     }
 }

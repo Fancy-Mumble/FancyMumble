@@ -52,13 +52,17 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> D
         .child(PageTitle::new(t!("Plugins")))
         .children(plugins.bridge.map(|bridge| bridge_card(bridge, theme)))
         .child(if plugins.listed.is_empty() {
-            div().child(Empty::new(t!("No plugins are loaded on the connected server.")))
+            div().child(Empty::new(t!(
+                "No plugins are loaded on the connected server."
+            )))
         } else {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(10.0))
-                .children(plugins.listed.iter().enumerate().map(|(at, plugin)| card(plugin, at, theme)))
+            div().flex().flex_col().gap(px(10.0)).children(
+                plugins
+                    .listed
+                    .iter()
+                    .enumerate()
+                    .map(|(at, plugin)| card(plugin, at, theme)),
+            )
         })
 }
 
@@ -69,26 +73,29 @@ fn bridge_card(bridge: SignalBridge, theme: &Theme) -> Div {
         (true, false) => t!("Included with this installation."),
         (false, _) => t!("Not available for this build. Install it with your package manager."),
     };
-    div().mb(px(10.0)).debug_selector(|| "signal-bridge".to_owned()).child(
-        Card::new()
-            .child(
-                div()
-                    .text_size(px(13.0))
-                    .font_weight(EMPHASIS)
-                    .child(SharedString::from(format!(
-                        "{} v{}",
-                        t!("Signal Protocol add-on"),
-                        bridge.version
-                    ))),
-            )
-            .child(
-                div()
-                    .mt(px(2.0))
-                    .text_size(px(11.5))
-                    .text_color(theme.c.muted)
-                    .child(hint),
-            ),
-    )
+    div()
+        .mb(px(10.0))
+        .debug_selector(|| "signal-bridge".to_owned())
+        .child(
+            Card::new()
+                .child(
+                    div()
+                        .text_size(px(13.0))
+                        .font_weight(EMPHASIS)
+                        .child(SharedString::from(format!(
+                            "{} v{}",
+                            t!("Signal Protocol add-on"),
+                            bridge.version
+                        ))),
+                )
+                .child(
+                    div()
+                        .mt(px(2.0))
+                        .text_size(px(11.5))
+                        .text_color(theme.c.muted)
+                        .child(hint),
+                ),
+        )
 }
 
 /// One plugin: its name, version and whether it is the client makers' own,
@@ -113,36 +120,32 @@ fn card(plugin: &ServerPlugin, at: usize, theme: &Theme) -> Div {
                 .child(SharedString::from(format!("v{}", plugin.version))),
         )
         .when(official, |head| head.child(badge(theme)));
-    div()
-        .debug_selector(move || format!("plugin-{at}"))
-        .child(
-            Card::new()
-                .child(head)
-                .children(plugin.description.clone().map(|description| {
-                    div()
-                        .mt(px(4.0))
-                        .text_size(px(11.5))
-                        .text_color(theme.c.muted)
-                        .child(description)
-                }))
-                .when(!plugin.capabilities.is_empty(), |card| {
-                    card.child(
-                        div().mt(px(10.0)).flex().flex_wrap().gap(px(5.0)).children(
-                            plugin.capabilities.iter().map(|capability| {
-                                div()
-                                    .h(px(24.0))
-                                    .px(px(8.0))
-                                    .flex()
-                                    .items_center()
-                                    .rounded(px(12.0))
-                                    .bg(theme.c.card2)
-                                    .text_size(px(13.0))
-                                    .child(SharedString::from(capability.clone()))
-                            }),
-                        ),
-                    )
-                }),
-        )
+    div().debug_selector(move || format!("plugin-{at}")).child(
+        Card::new()
+            .child(head)
+            .children(plugin.description.clone().map(|description| {
+                div()
+                    .mt(px(4.0))
+                    .text_size(px(11.5))
+                    .text_color(theme.c.muted)
+                    .child(description)
+            }))
+            .when(!plugin.capabilities.is_empty(), |card| {
+                card.child(div().mt(px(10.0)).flex().flex_wrap().gap(px(5.0)).children(
+                    plugin.capabilities.iter().map(|capability| {
+                        div()
+                            .h(px(24.0))
+                            .px(px(8.0))
+                            .flex()
+                            .items_center()
+                            .rounded(px(12.0))
+                            .bg(theme.c.card2)
+                            .text_size(px(13.0))
+                            .child(SharedString::from(capability.clone()))
+                    }),
+                ))
+            }),
+    )
 }
 
 /// The mark of a plugin by the client's own makers.
@@ -162,5 +165,8 @@ fn badge(theme: &Theme) -> Div {
         .font_weight(EMPHASIS)
         .text_color(theme.c.accent)
         .child(icon("shield-check", 11.0, theme.c.accent))
-        .child(super::super::kit::spaced(&t!("Official").to_uppercase(), 0.4))
+        .child(super::super::kit::spaced(
+            &t!("Official").to_uppercase(),
+            0.4,
+        ))
 }

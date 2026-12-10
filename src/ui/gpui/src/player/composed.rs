@@ -23,8 +23,8 @@ use std::rc::{Rc, Weak};
 use std::time::Instant;
 
 use gpui::{
-    CompositionSurfaceId, DispatchEventResult, Modifiers, MouseButton, NavigationDirection,
-    PlatformInput, Pixels, Point, Window, WindowCompositionSurface,
+    CompositionSurfaceId, DispatchEventResult, Modifiers, MouseButton, NavigationDirection, Pixels,
+    PlatformInput, Point, Window, WindowCompositionSurface,
 };
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL, COREWEBVIEW2_MOUSE_EVENT_KIND,
@@ -69,6 +69,9 @@ pub(super) struct WebViews {
     /// The surfaces of players stopped, to be taken out of the composition
     /// when the window is next drawn.
     retired: Rc<RefCell<Vec<CompositionSurfaceId>>>,
+    /// The players playing: while one is, the window's composition is
+    /// brought up to date every frame (`settle`).
+    live: RefCell<Vec<Weak<Shared>>>,
 }
 
 impl Screens for WebViews {
@@ -117,7 +120,9 @@ impl Screens for WebViews {
         // `FANCY_GPUI_PLAYER_TIMES` says how long it took to be made and to
         // play, for measuring a new player against keeping one.
         let asked = std::env::var_os("FANCY_GPUI_PLAYER_TIMES").map(|_| Instant::now());
-        make(page, hwnd, *visual, Rc::downgrade(&shared), asked).map_err(|error| error.to_string())?;
+        make(page, hwnd, *visual, Rc::downgrade(&shared), asked)
+            .map_err(|error| error.to_string())?;
+        self.live.borrow_mut().push(Rc::downgrade(&shared));
         Ok(Box::new(Composed {
             shared,
             retired: Rc::clone(&self.retired),
@@ -129,6 +134,21 @@ impl Screens for WebViews {
     }
 
     fn settle(&self, window: &mut Window) {
+        // A native surface's place reaches the system only when the window's
+        // composition is synchronised, and the window's own frames do not
+        // keep a native surface where it was put: without this the player
+        // stays nowhere and 0 by 0, behind the still, while its sound plays.
+        // Every frame while a player lives, after it is placed
+        // (`Stage::settle`): once when it moved was found not to be enough.
+        // Frames come when the client draws, not with the video's.
+        let playing = {
+            let mut live = self.live.borrow_mut();
+            live.retain(|shared| shared.strong_count() > 0);
+            !live.is_empty()
+        };
+        if playing && let Err(error) = window.enable_window_composition() {
+            tracing::warn!(%error, "player: the window's composition was not brought up to date");
+        }
         let retired = std::mem::take(&mut *self.retired.borrow_mut());
         if retired.is_empty() {
             return;
@@ -198,11 +218,14 @@ impl Shared {
         let wanted = self.wanted.get();
         let shown = match wanted.placement {
             Placement::Hidden => None,
-            Placement::Shown { frame, shows } => Some((frame, shows.unwrap_or(Rect {
-                x: 0,
-                y: 0,
-                ..frame
-            }))),
+            Placement::Shown { frame, shows } => Some((
+                frame,
+                shows.unwrap_or(Rect {
+                    x: 0,
+                    y: 0,
+                    ..frame
+                }),
+            )),
         };
         if let Some((frame, seen)) = shown
             && let Ok(platform) = self.surface.platform_surface()
@@ -212,9 +235,16 @@ impl Shared {
                     gpui::DevicePixels(frame.x + seen.x),
                     gpui::DevicePixels(frame.y + seen.y),
                 ),
-                gpui::size(gpui::DevicePixels(seen.width), gpui::DevicePixels(seen.height)),
+                gpui::size(
+                    gpui::DevicePixels(seen.width),
+                    gpui::DevicePixels(seen.height),
+                ),
             );
-            let _ = platform.set_bounds(at);
+            if let Err(error) = platform.set_bounds(at) {
+                tracing::warn!(%error, ?at, "player: the surface was not placed");
+            }
+        } else if shown.is_some() {
+            tracing::warn!("player: no platform surface to place");
         }
         self.platform_visible(shown.is_some());
         let mut view = self.view.borrow_mut();
@@ -226,14 +256,18 @@ impl Shared {
             if let Some((frame, seen)) = shown {
                 // The web view lies over the whole frame; the surface shows
                 // only the part of it that is seen.
-                let _ = view.controller.SetBounds(RECT {
+                if let Err(error) = view.controller.SetBounds(RECT {
                     left: -seen.x,
                     top: -seen.y,
                     right: frame.width - seen.x,
                     bottom: frame.height - seen.y,
-                });
+                }) {
+                    tracing::warn!(%error, "player: the web view was not placed");
+                }
             }
-            let _ = view.controller.SetIsVisible(shown.is_some());
+            if let Err(error) = view.controller.SetIsVisible(shown.is_some()) {
+                tracing::warn!(%error, "player: the web view was not shown");
+            }
             if wanted.started && !view.loaded {
                 view.loaded = true;
                 let _ = view.webview.Navigate(&HSTRING::from(format!("{ORIGIN}/")));
@@ -246,8 +280,10 @@ impl Shared {
     }
 
     fn platform_visible(&self, visible: bool) {
-        if let Ok(platform) = self.surface.platform_surface() {
-            let _ = platform.set_visible(visible);
+        if let Ok(platform) = self.surface.platform_surface()
+            && let Err(error) = platform.set_visible(visible)
+        {
+            tracing::warn!(%error, visible, "player: the surface was not shown");
         }
     }
 
@@ -274,9 +310,16 @@ impl Shared {
                             .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
                     };
                 }
-                (pressed(down.button, true), Some(down.button), down.modifiers, down.position)
+                (
+                    pressed(down.button, true),
+                    Some(down.button),
+                    down.modifiers,
+                    down.position,
+                )
             }
-            PlatformInput::MouseUp(up) => (pressed(up.button, false), None, up.modifiers, up.position),
+            PlatformInput::MouseUp(up) => {
+                (pressed(up.button, false), None, up.modifiers, up.position)
+            }
             PlatformInput::MouseMove(moved) => (
                 COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE,
                 moved.pressed_button,
@@ -375,7 +418,10 @@ fn extra(button: MouseButton) -> u32 {
     }
 }
 
-fn keys(button: Option<MouseButton>, modifiers: Modifiers) -> COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS {
+fn keys(
+    button: Option<MouseButton>,
+    modifiers: Modifiers,
+) -> COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS {
     let mut keys = COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_NONE;
     if modifiers.control {
         keys |= COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_CONTROL;
@@ -438,9 +484,13 @@ fn make(
                         return Ok(());
                     };
                     let made = result.and_then(|()| {
-                        let composition = composition.ok_or_else(|| windows::core::Error::from(windows::Win32::Foundation::E_POINTER))?;
+                        let composition = composition.ok_or_else(|| {
+                            windows::core::Error::from(windows::Win32::Foundation::E_POINTER)
+                        })?;
                         // SAFETY: the objects just handed over, and `visual`, which the surface in `shared` keeps.
-                        unsafe { configure(&environment, composition, &visual, framing, &shared, asked) }
+                        unsafe {
+                            configure(&environment, composition, &visual, framing, &shared, asked)
+                        }
                     });
                     if let Err(error) = made {
                         tracing::warn!(%error, "no web view to play in");
@@ -493,7 +543,11 @@ unsafe fn configure(
                 args.Request()?.Uri(&mut uri)?;
                 // Only the page: anything else at the address is not there.
                 let page = url::Url::parse(&take_pwstr(uri)).is_ok_and(|uri| uri.path() == "/");
-                let (status, reason, body) = if page { (200, "OK", Some(framing.as_slice())) } else { (404, "Not Found", None) };
+                let (status, reason, body) = if page {
+                    (200, "OK", Some(framing.as_slice()))
+                } else {
+                    (404, "Not Found", None)
+                };
                 let stream = body.and_then(|body| SHCreateMemStream(Some(body)));
                 let response = serving.CreateWebResourceResponse(
                     stream.as_ref(),
@@ -516,9 +570,14 @@ unsafe fn configure(
                 if args.TryGetWebMessageAsString(&mut message).is_ok()
                     && let Ok(state) = take_pwstr(message).parse()
                 {
-                    if let Some(asked) = asked.filter(|_| state == Said::Playing && !told_playing.get()) {
+                    if let Some(asked) =
+                        asked.filter(|_| state == Said::Playing && !told_playing.get())
+                    {
                         told_playing.set(true);
-                        eprintln!("player: playing {} ms after it was asked for", asked.elapsed().as_millis());
+                        eprintln!(
+                            "player: playing {} ms after it was asked for",
+                            asked.elapsed().as_millis()
+                        );
                     }
                     let _ = said.try_send(state);
                 }

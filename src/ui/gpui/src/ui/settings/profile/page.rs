@@ -91,14 +91,8 @@ fn words(form: &Form) -> impl IntoElement + use<> {
                 .mt(px(16.0))
                 .flex()
                 .gap(px(16.0))
-                .child(share(div(), 1.0).child(Field::new(
-                    t!("Pronouns"),
-                    boxed(Typed::Pronouns),
-                )))
-                .child(share(div(), 1.4).child(Field::new(
-                    t!("Contact"),
-                    boxed(Typed::Contact),
-                ))),
+                .child(share(div(), 1.0).child(Field::new(t!("Pronouns"), boxed(Typed::Pronouns))))
+                .child(share(div(), 1.4).child(Field::new(t!("Contact"), boxed(Typed::Contact)))),
         )
         .child(
             div().mt(px(16.0)).child(Field::new(
@@ -453,7 +447,12 @@ fn examples() -> Filler {
 
 /// The card, as everybody will see it: drawn here, from the page as it
 /// stands, with the switch that fills what a server would.
-fn preview(shell: &Shell, form: &Form, theme: &Theme, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
+fn preview(
+    shell: &Shell,
+    form: &Form,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement + use<> {
     let named: SharedString = shell
         .panels
         .settings
@@ -495,7 +494,10 @@ fn preview(shell: &Shell, form: &Form, theme: &Theme, cx: &mut Context<Shell>) -
                 .font_weight(EMPHASIS)
                 .text_color(theme.c.dim)
                 // An overline: its capitals spaced 0.08em apart.
-                .child(super::super::super::kit::spaced(&t!("Live preview").to_uppercase(), 0.84)),
+                .child(super::super::super::kit::spaced(
+                    &t!("Live preview").to_uppercase(),
+                    0.84,
+                )),
         )
         .children(drawn)
         .child(Reachable::new(

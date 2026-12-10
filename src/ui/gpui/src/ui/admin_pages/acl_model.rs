@@ -148,13 +148,19 @@ impl Tree<'_> {
     /// Whether anybody is in `channel` or anywhere under it.
     fn peopled(&self, channel: ChannelId) -> bool {
         self.users.iter().any(|user| user.channel == channel)
-            || self.children(channel).iter().any(|child| self.peopled(child.id))
+            || self
+                .children(channel)
+                .iter()
+                .any(|child| self.peopled(child.id))
     }
 
     /// Whether `channel` or one under it is called what is searched for.
     fn found(&self, channel: &Channel, wanted: &str) -> bool {
         channel.name.to_lowercase().contains(wanted)
-            || self.children(channel.id).iter().any(|child| self.found(child, wanted))
+            || self
+                .children(channel.id)
+                .iter()
+                .any(|child| self.found(child, wanted))
     }
 
     /// The lines of the tree, top to bottom: open branches show what is
@@ -162,7 +168,11 @@ impl Tree<'_> {
     pub(super) fn lines(&self) -> Vec<Line> {
         let wanted = self.search.trim().to_lowercase();
         let mut lines = Vec::new();
-        let roots: Vec<&Channel> = self.channels.iter().filter(|channel| channel.parent.is_none()).collect();
+        let roots: Vec<&Channel> = self
+            .channels
+            .iter()
+            .filter(|channel| channel.parent.is_none())
+            .collect();
         for root in roots {
             self.walk(root, 0, &wanted, &mut lines);
         }
@@ -212,7 +222,10 @@ pub(super) fn ancestry(channels: &[Channel], channel: ChannelId) -> Vec<ChannelI
     for _ in 0..256 {
         let Some(id) = at else { break };
         line.push(id);
-        at = channels.iter().find(|known| known.id == id).and_then(|known| known.parent);
+        at = channels
+            .iter()
+            .find(|known| known.id == id)
+            .and_then(|known| known.parent);
     }
     line
 }

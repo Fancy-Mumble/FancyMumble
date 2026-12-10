@@ -69,8 +69,7 @@ impl Shell {
         self.welcome.of = Some(of.clone());
         self.welcome.page = None;
         // As the user asked it to be shown (Settings, Notifications).
-        if !self.welcome_wanted(of.1)
-            || (self.welcome.seen.contains(&of) && !self.welcome_always())
+        if !self.welcome_wanted(of.1) || (self.welcome.seen.contains(&of) && !self.welcome_always())
         {
             return;
         }

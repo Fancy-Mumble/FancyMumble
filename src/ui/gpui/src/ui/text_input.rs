@@ -681,7 +681,8 @@ impl TextInput {
                     .and_then(|item| {
                         item.entries().iter().find_map(|entry| match entry {
                             gpui::ClipboardEntry::Image(image) => Some(image.bytes.clone()),
-                            gpui::ClipboardEntry::String(_) | gpui::ClipboardEntry::ExternalPaths(_) => None,
+                            gpui::ClipboardEntry::String(_)
+                            | gpui::ClipboardEntry::ExternalPaths(_) => None,
                         })
                     });
                 if let Some(picture) = picture {
@@ -783,9 +784,11 @@ impl TextInput {
             return false;
         }
         let runs_over = self.line.text.contains('\n')
-            || self.layout.borrow().as_ref().is_some_and(|layout| {
-                layout.bounds().size.height > layout.line_height() * 1.5
-            });
+            || self
+                .layout
+                .borrow()
+                .as_ref()
+                .is_some_and(|layout| layout.bounds().size.height > layout.line_height() * 1.5);
         if runs_over {
             self.broken.set(true);
         }

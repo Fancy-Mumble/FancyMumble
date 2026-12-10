@@ -121,7 +121,11 @@ impl Clock {
                     0 => 12,
                     hour => hour,
                 };
-                #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "an hour and a minute")]
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "an hour and a minute"
+                )]
                 let (shown, minute) = (shown as u32, minute as u32);
                 crate::formats::twelve_hours(crate::words::spoken(), shown, minute, hour < 12)
             }

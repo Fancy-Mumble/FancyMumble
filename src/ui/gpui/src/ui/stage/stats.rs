@@ -3,7 +3,9 @@
 
 use std::time::Instant;
 
-use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
+use gpui::{
+    AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px,
+};
 
 use super::super::Shell;
 use super::super::kit::IconButton;
@@ -56,10 +58,21 @@ pub(super) fn rows(
             format!(
                 "{} / {}",
                 viewport.map_or_else(|| NONE.to_owned(), |(w, h)| format!("{w}×{h}")),
-                t!("{{dropped}} dropped of {{total}}", dropped = frames.1, total = frames.0)
+                t!(
+                    "{{dropped}} dropped of {{total}}",
+                    dropped = frames.1,
+                    total = frames.0
+                )
             ),
         ),
-        (t!("FPS"), or_none(sampled.and_then(|s| s.fps).map(|fps| format!("{fps:.1} fps")))),
+        (
+            t!("FPS"),
+            or_none(
+                sampled
+                    .and_then(|s| s.fps)
+                    .map(|fps| format!("{fps:.1} fps")),
+            ),
+        ),
         (
             t!("Connection"),
             or_none(stats.map(|s| match &s.ice {
@@ -69,9 +82,16 @@ pub(super) fn rows(
         ),
         (
             t!("Connection Speed"),
-            or_none(sampled.and_then(|s| s.kbps).map(|kbps| format!("{kbps:.0} kbps"))),
+            or_none(
+                sampled
+                    .and_then(|s| s.kbps)
+                    .map(|kbps| format!("{kbps:.0} kbps")),
+            ),
         ),
-        (t!("Latency (RTT)"), or_none(stats.and_then(|s| s.rtt_ms).map(|ms| format!("{ms:.0} ms")))),
+        (
+            t!("Latency (RTT)"),
+            or_none(stats.and_then(|s| s.rtt_ms).map(|ms| format!("{ms:.0} ms"))),
+        ),
         (
             t!("Packet Loss"),
             or_none(stats.map(|s| {
@@ -90,9 +110,20 @@ pub(super) fn rows(
         (t!("Codec"), "H264".to_owned()),
         (
             "Decoder".into(),
-            or_none(stats.and_then(|s| s.busy_ms).map(|ms| format!("openh264 · SW · {ms:.1} ms/frame"))),
+            or_none(
+                stats
+                    .and_then(|s| s.busy_ms)
+                    .map(|ms| format!("openh264 · SW · {ms:.1} ms/frame")),
+            ),
         ),
-        (t!("Jitter"), or_none(stats.and_then(|s| s.jitter_ms).map(|ms| format!("{ms:.1} ms")))),
+        (
+            t!("Jitter"),
+            or_none(
+                stats
+                    .and_then(|s| s.jitter_ms)
+                    .map(|ms| format!("{ms:.1} ms")),
+            ),
+        ),
     ];
     if let Some(uplink) = uplink {
         rows.push((
@@ -102,14 +133,20 @@ pub(super) fn rows(
         rows.push((t!("Uplink loss"), format!("{:.1} %", uplink.loss * 100.0)));
         rows.push((
             t!("Uplink RTT"),
-            uplink.rtt_ms.map_or_else(|| "-".to_owned(), |ms| format!("{ms} ms")),
+            uplink
+                .rtt_ms
+                .map_or_else(|| "-".to_owned(), |ms| format!("{ms} ms")),
         ));
     }
     rows
 }
 
 /// The panel, over the stage's top left.
-pub(super) fn render(rows: Vec<(SharedString, String)>, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement {
+pub(super) fn render(
+    rows: Vec<(SharedString, String)>,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
     div()
         .id("stage-stats")
         .debug_selector(|| "stage-stats".to_owned())
@@ -181,7 +218,10 @@ mod tests {
     #[test]
     fn the_rows_say_what_is_not_known_yet() {
         let rows = rows(None, (0, 0), None, None);
-        let fps = rows.iter().find(|(label, _)| label == "FPS").expect("a row");
+        let fps = rows
+            .iter()
+            .find(|(label, _)| label == "FPS")
+            .expect("a row");
         assert_eq!(fps.1, "–");
         let with_uplink = super::rows(
             None,
@@ -194,7 +234,11 @@ mod tests {
                 rtt_ms: Some(40),
             }),
         );
-        assert!(with_uplink.iter().any(|(_, value)| value == "2500 / 6000 kbps"));
+        assert!(
+            with_uplink
+                .iter()
+                .any(|(_, value)| value == "2500 / 6000 kbps")
+        );
         assert!(with_uplink[0].1.starts_with("640×360 / 1 dropped of 3"));
     }
 }

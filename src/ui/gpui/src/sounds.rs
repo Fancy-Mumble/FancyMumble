@@ -96,7 +96,10 @@ const NONE: &str = "none";
 pub(crate) struct Sound {
     pub id: &'static str,
     /// What it is called; the settings list sounds by id for now.
-    #[cfg_attr(not(test), expect(dead_code, reason = "named only by the tests until a view shows it"))]
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "named only by the tests until a view shows it")
+    )]
     pub name: &'static str,
     file: &'static [u8],
 }
@@ -120,10 +123,7 @@ macro_rules! sound {
         Sound {
             id: $id,
             name: $name,
-            file: include_bytes!(concat!(
-                "../../tauri/ui/src/core/assets/",
-                $file
-            )),
+            file: include_bytes!(concat!("../../tauri/ui/src/core/assets/", $file)),
         }
     };
 }

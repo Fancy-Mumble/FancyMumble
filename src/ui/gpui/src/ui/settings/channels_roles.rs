@@ -33,10 +33,14 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> D
             "The connected server does not support the onboarding workflow. It requires a Fancy Mumble server running 0.3.1 or newer."
         )));
     }
-    let Some(config) = shell.engine.onboarding_config().filter(|config| config.enabled) else {
-        return div()
-            .child(PageTitle::new(heading))
-            .child(Empty::new(t!("This server does not have onboarding enabled.")));
+    let Some(config) = shell
+        .engine
+        .onboarding_config()
+        .filter(|config| config.enabled)
+    else {
+        return div().child(PageTitle::new(heading)).child(Empty::new(t!(
+            "This server does not have onboarding enabled."
+        )));
     };
     let response = shell.panels.settings.onboarding.response.as_ref();
     let channels = visible_channels(&config, response);
@@ -112,9 +116,11 @@ fn chip(name: SharedString, accent: bool, theme: &Theme) -> Div {
         .text_size(px(13.0))
         .map(|chip| {
             if accent {
-                chip.bg(theme.c.accent_soft).border_color(theme.c.accent_line)
+                chip.bg(theme.c.accent_soft)
+                    .border_color(theme.c.accent_line)
             } else {
-                chip.bg(theme.c.card2).border_color(gpui::transparent_black())
+                chip.bg(theme.c.card2)
+                    .border_color(gpui::transparent_black())
             }
         })
         .child(name)

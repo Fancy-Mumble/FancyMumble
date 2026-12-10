@@ -167,9 +167,21 @@ fn the_keyboard_reaches_every_control_of_the_profile_page(cx: &mut TestAppContex
 }
 
 /// Type `text` into the page's field at `at`, and let the pause pass.
-fn type_into(shell: &gpui::Entity<super::Shell>, at: usize, text: &str, cx: &mut VisualTestContext) {
+fn type_into(
+    shell: &gpui::Entity<super::Shell>,
+    at: usize,
+    text: &str,
+    cx: &mut VisualTestContext,
+) {
     let field = shell.read_with(cx, |shell, _| {
-        shell.panels.settings.profile.as_ref().expect("the form").fields()[at].clone()
+        shell
+            .panels
+            .settings
+            .profile
+            .as_ref()
+            .expect("the form")
+            .fields()[at]
+            .clone()
     });
     cx.update(|window, cx| window.focus(&field.focus_handle(cx), cx));
     cx.simulate_input(text);
@@ -212,7 +224,9 @@ fn the_display_name_is_kept_and_starts_a_new_servers_form(cx: &mut TestAppContex
             .any(|action| matches!(action, Action::PatchProfile(_))),
         "kept here, not sent"
     );
-    shell.update_in(cx, |shell, window, cx| shell.open_editor(None, None, window, cx));
+    shell.update_in(cx, |shell, window, cx| {
+        shell.open_editor(None, None, window, cx)
+    });
     shell.read_with(cx, |shell, cx| {
         let editor = shell.editor.as_ref().expect("the form");
         assert_eq!(editor.username(cx), "Sebi");
@@ -222,7 +236,10 @@ fn the_display_name_is_kept_and_starts_a_new_servers_form(cx: &mut TestAppContex
 #[gpui::test]
 fn the_preview_draws_the_card_as_typed_and_its_examples_on_asking(cx: &mut TestAppContext) {
     let (shell, _engine, cx) = on_profile(cx);
-    assert!(cx.debug_bounds("card-preview").is_some(), "the card, in place");
+    assert!(
+        cx.debug_bounds("card-preview").is_some(),
+        "the card, in place"
+    );
     // Made-up rows while the switch is on, as on the web UI's page.
     assert!(cx.debug_bounds("card-roles").is_some());
     assert!(cx.debug_bounds("card-stats").is_some());
@@ -235,7 +252,14 @@ fn the_preview_draws_the_card_as_typed_and_its_examples_on_asking(cx: &mut TestA
     });
     // What is typed shows before it is sent.
     let contact = shell.read_with(cx, |shell, _| {
-        shell.panels.settings.profile.as_ref().expect("the form").fields()[1].clone()
+        shell
+            .panels
+            .settings
+            .profile
+            .as_ref()
+            .expect("the form")
+            .fields()[1]
+            .clone()
     });
     cx.update(|window, cx| window.focus(&contact.focus_handle(cx), cx));
     cx.simulate_input("me@example.org");
@@ -263,10 +287,15 @@ fn on_profile_with_about(
 }
 
 #[gpui::test]
-fn an_older_profile_shows_its_words_in_the_field_and_converts_in_its_dialog(cx: &mut TestAppContext) {
+fn an_older_profile_shows_its_words_in_the_field_and_converts_in_its_dialog(
+    cx: &mut TestAppContext,
+) {
     // The demo's own profile is of the older format.
     let (shell, _engine, cx) = on_profile_with_about(cx);
-    assert!(cx.debug_bounds("about-field").is_some(), "the field, in the page");
+    assert!(
+        cx.debug_bounds("about-field").is_some(),
+        "the field, in the page"
+    );
     assert!(cx.debug_bounds("about-field-words").is_some(), "its words");
     shell.read_with(cx, |shell, _| assert!(shell.about_on_settings_page()));
     click(cx, "about-convert");
@@ -307,5 +336,8 @@ fn the_fields_strip_adds_blocks_to_a_profile_of_the_new_format(cx: &mut TestAppC
     click(cx, "about-add-heading");
     click(cx, "about-add-divider");
     assert_eq!(count(&shell, cx), 3, "added from the strip on top");
-    assert!(cx.debug_bounds("about-preview").is_none(), "no plate beside it: the card shows it");
+    assert!(
+        cx.debug_bounds("about-preview").is_none(),
+        "no plate beside it: the card shows it"
+    );
 }

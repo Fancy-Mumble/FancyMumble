@@ -126,7 +126,12 @@ impl Strokes {
             }
             return;
         }
-        let points = stroke.points.as_chunks::<2>().0.iter().map(|[x, y]| (*x, *y));
+        let points = stroke
+            .points
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|[x, y]| (*x, *y));
         let key = (stroke.sender, stroke.id);
         match drawn.iter_mut().find(|(held, _)| *held == key) {
             Some((_, held)) => held.points.extend(points),
@@ -141,7 +146,11 @@ impl Strokes {
                         stroke.colour
                     },
                     width_frac: stroke.width_frac.filter(|frac| *frac > 0.0),
-                    width: if stroke.width > 0.0 { stroke.width } else { WIDTH as f32 },
+                    width: if stroke.width > 0.0 {
+                        stroke.width
+                    } else {
+                        WIDTH as f32
+                    },
                     points: points.collect(),
                 },
             )),
@@ -216,7 +225,13 @@ pub(crate) struct Pen {
 impl Pen {
     /// A stroke begun at `at` in `channel`, `width` pixels wide over a
     /// picture drawn `height` pixels high.
-    pub(crate) fn down(channel: ChannelId, colour: u32, width: u32, height: f32, at: (f32, f32)) -> Self {
+    pub(crate) fn down(
+        channel: ChannelId,
+        colour: u32,
+        width: u32,
+        height: f32,
+        at: (f32, f32),
+    ) -> Self {
         let width = width as f32;
         Self {
             channel,
@@ -346,11 +361,19 @@ mod tests {
     #[test]
     fn a_strokes_packets_join_into_one_line() {
         let mut strokes = Strokes::default();
-        strokes.take(line(2, "a", &[0.1, 0.1, 0.2, 0.2], false), false, Instant::now());
+        strokes.take(
+            line(2, "a", &[0.1, 0.1, 0.2, 0.2], false),
+            false,
+            Instant::now(),
+        );
         strokes.take(line(2, "a", &[0.3, 0.3], true), false, Instant::now());
         strokes.take(line(3, "a", &[0.5, 0.5], true), false, Instant::now());
         let drawn: Vec<&Drawn> = strokes.of(1).collect();
-        assert_eq!(drawn.len(), 2, "the same id from two drawers is two strokes");
+        assert_eq!(
+            drawn.len(),
+            2,
+            "the same id from two drawers is two strokes"
+        );
         assert_eq!(drawn[0].points, [(0.1, 0.1), (0.2, 0.2), (0.3, 0.3)]);
         assert_eq!(drawn[0].width_over(500.0), 5.0);
         assert_eq!(strokes.of(2).count(), 0, "another channel");

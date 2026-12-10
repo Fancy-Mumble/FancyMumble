@@ -43,9 +43,30 @@ impl Converter {
         let (chroma_w, chroma_h) = (width.div_ceil(2), height.div_ceil(2));
         let (from_cw, from_ch) = (planes.width.div_ceil(2), planes.height.div_ceil(2));
         let sources = [
-            (planes.y, planes.strides.0, planes.width, planes.height, width, height),
-            (planes.u, planes.strides.1, from_cw, from_ch, chroma_w, chroma_h),
-            (planes.v, planes.strides.1, from_cw, from_ch, chroma_w, chroma_h),
+            (
+                planes.y,
+                planes.strides.0,
+                planes.width,
+                planes.height,
+                width,
+                height,
+            ),
+            (
+                planes.u,
+                planes.strides.1,
+                from_cw,
+                from_ch,
+                chroma_w,
+                chroma_h,
+            ),
+            (
+                planes.v,
+                planes.strides.1,
+                from_cw,
+                from_ch,
+                chroma_w,
+                chroma_h,
+            ),
         ];
         for (at, (plane, stride, from_w, from_h, to_w, to_h)) in sources.into_iter().enumerate() {
             pack(plane, stride, from_w, from_h, &mut self.packed[at]);
@@ -53,7 +74,13 @@ impl Converter {
                 std::mem::swap(&mut self.packed[at], &mut self.scaled[at]);
             } else {
                 self.scaled[at].resize((to_w * to_h) as usize, 0);
-                scale(&mut self.resizer, &self.packed[at], (from_w, from_h), &mut self.scaled[at], (to_w, to_h));
+                scale(
+                    &mut self.resizer,
+                    &self.packed[at],
+                    (from_w, from_h),
+                    &mut self.scaled[at],
+                    (to_w, to_h),
+                );
             }
         }
         out.resize((width * height * 4) as usize, 0);
@@ -77,7 +104,9 @@ fn pack(plane: &[u8], stride: usize, width: u32, height: u32, into: &mut Vec<u8>
 fn scale(resizer: &mut Resizer, plane: &[u8], from: (u32, u32), out: &mut [u8], to: (u32, u32)) {
     let options = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Bilinear));
     let made = fast_image_resize::images::ImageRef::new(from.0, from.1, plane, PixelType::U8)
-        .and_then(|source| Image::from_slice_u8(to.0, to.1, out, PixelType::U8).map(|target| (source, target)));
+        .and_then(|source| {
+            Image::from_slice_u8(to.0, to.1, out, PixelType::U8).map(|target| (source, target))
+        });
     if let Ok((source, mut target)) = made
         && let Err(error) = resizer.resize(&source, &mut target, &options)
     {
@@ -89,7 +118,11 @@ fn scale(resizer: &mut Resizer, plane: &[u8], from: (u32, u32), out: &mut [u8], 
 /// `chroma_w` a row.
 fn colour(y: &[u8], u: &[u8], v: &[u8], (width, chroma_w): (u32, u32), out: &mut [u8]) {
     let (width, chroma_w) = (width as usize, chroma_w as usize);
-    for (row, (lumas, pixels)) in y.chunks_exact(width).zip(out.chunks_exact_mut(width * 4)).enumerate() {
+    for (row, (lumas, pixels)) in y
+        .chunks_exact(width)
+        .zip(out.chunks_exact_mut(width * 4))
+        .enumerate()
+    {
         let chroma = (row / 2) * chroma_w;
         let (us, vs) = (&u[chroma..chroma + chroma_w], &v[chroma..chroma + chroma_w]);
         for (col, (luma, pixel)) in lumas.iter().zip(pixels.as_chunks_mut::<4>().0).enumerate() {
@@ -116,10 +149,18 @@ mod tests {
     fn flat(width: u32, height: u32, (y, u, v): (u8, u8, u8)) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
         let stride = width as usize + 16;
         let chroma = (width.div_ceil(2) as usize + 8) * height.div_ceil(2) as usize;
-        (vec![y; stride * height as usize], vec![u; chroma], vec![v; chroma])
+        (
+            vec![y; stride * height as usize],
+            vec![u; chroma],
+            vec![v; chroma],
+        )
     }
 
-    fn planes<'a>(width: u32, height: u32, (y, u, v): &'a (Vec<u8>, Vec<u8>, Vec<u8>)) -> Planes<'a> {
+    fn planes<'a>(
+        width: u32,
+        height: u32,
+        (y, u, v): &'a (Vec<u8>, Vec<u8>, Vec<u8>),
+    ) -> Planes<'a> {
         Planes {
             width,
             height,
@@ -157,7 +198,10 @@ mod tests {
         let held = flat(1280, 720, (235, 128, 128));
         converter.convert(&planes(1280, 720, &held), (321, 181), &mut out);
         assert_eq!(out.len(), 321 * 181 * 4);
-        assert!(out.as_chunks::<4>().0.iter().all(|pixel| pixel[0] > 250), "still white");
+        assert!(
+            out.as_chunks::<4>().0.iter().all(|pixel| pixel[0] > 250),
+            "still white"
+        );
         converter.convert(&planes(1280, 720, &held), (1280, 720), &mut out);
         assert_eq!(out.len(), 1280 * 720 * 4, "and as it is");
     }

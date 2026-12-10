@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, Context, Div, Hsla, IntoElement, ParentElement, SharedString, Styled, Window, div,
-    prelude::*, px,
+    linear_color_stop, linear_gradient, prelude::*, px,
 };
 use mumble_tauri_lib::engine_api::{PacketCounts, UserStats};
 
@@ -390,6 +390,7 @@ fn head(
         .relative()
         .child(
             div()
+                .relative()
                 .h(px(96.0))
                 .rounded_t(theme.skin.radius_xl)
                 .overflow_hidden()
@@ -400,12 +401,27 @@ fn head(
                     banner.child(
                         gpui::img(crate::pictures::shown(
                             &picture,
-                            crate::pictures::Fit::Banner,
+                            crate::pictures::Fit::Sheet,
                         ))
                         .size_full()
                         .object_fit(gpui::ObjectFit::Cover),
                     )
-                }),
+                })
+                // The name stands half on the banner: its foot fades into
+                // the sheet, so a light picture does not swallow it.
+                .child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .h(px(44.0))
+                        .bg(linear_gradient(
+                            180.0,
+                            linear_color_stop(theme.c.bg0.opacity(0.0), 0.0),
+                            linear_color_stop(theme.c.bg0.opacity(0.82), 1.0),
+                        )),
+                ),
         )
         .child(chrome(seen, theme, cx))
         .child(

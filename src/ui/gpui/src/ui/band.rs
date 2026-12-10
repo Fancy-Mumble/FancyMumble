@@ -64,7 +64,9 @@ pub(super) fn render(
                         .mr(px(6.0))
                         .child(label("Fancy Mumble", theme)),
                 )
-                .when(tabs, |brand| brand.child(super::band_tabs::render(shell, theme, cx))),
+                .when(tabs, |brand| {
+                    brand.child(super::band_tabs::render(shell, theme, cx))
+                }),
         )
         .when_some(place.filter(|_| !tabs), |band, place| {
             band.child(centred(&place, theme))
@@ -151,26 +153,26 @@ pub(super) fn corner_controls(theme: &Theme, window: &Window) -> impl IntoElemen
             .id("corner-controls")
             .debug_selector(|| "corner-controls".to_owned()),
     )
-        .absolute()
-        .top_0()
-        .right_0()
-        .map(|corner| match tab {
-            Some(tab) => super::kit::cut_into(corner, tab, finish, px(0.0)),
-            None => corner.bg(theme.c.rail),
-        })
-        .px(px(14.0))
-        .py(px(3.0))
-        .flex()
-        .items_center()
-        .gap(px(12.0))
-        .child(
-            div()
-                .text_size(px(10.0))
-                .font_weight(gpui::FontWeight::BOLD)
-                .text_color(theme.c.bar_dim)
-                .child(super::kit::spaced("FANCY MUMBLE", 0.18 * 10.0)),
-        )
-        .child(controls(Tone::Bar, window))
+    .absolute()
+    .top_0()
+    .right_0()
+    .map(|corner| match tab {
+        Some(tab) => super::kit::cut_into(corner, tab, finish, px(0.0)),
+        None => corner.bg(theme.c.rail),
+    })
+    .px(px(14.0))
+    .py(px(3.0))
+    .flex()
+    .items_center()
+    .gap(px(12.0))
+    .child(
+        div()
+            .text_size(px(10.0))
+            .font_weight(gpui::FontWeight::BOLD)
+            .text_color(theme.c.bar_dim)
+            .child(super::kit::spaced("FANCY MUMBLE", 0.18 * 10.0)),
+    )
+    .child(controls(Tone::Bar, window))
 }
 
 /// Minimise, maximise and close, where the window draws its own frame. A

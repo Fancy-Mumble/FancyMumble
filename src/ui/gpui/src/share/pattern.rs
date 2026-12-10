@@ -80,7 +80,8 @@ impl Pattern {
         let lit = |cell: u32| {
             let (x, y) = self.cell_middle(cell);
             let at = ((y * self.width + x) * 4) as usize;
-            let grey = (u32::from(bytes[at]) + u32::from(bytes[at + 1]) + u32::from(bytes[at + 2])) / 3;
+            let grey =
+                (u32::from(bytes[at]) + u32::from(bytes[at + 1]) + u32::from(bytes[at + 2])) / 3;
             grey > 128
         };
         if !lit(0) || lit(CELLS - 1) {
@@ -283,7 +284,10 @@ mod tests {
             pattern.frame(2, Order::Rgba).as_slice()
         );
         // The digits and cells aside, a frame a round later looks the same.
-        let (a, b) = (pattern.frame(5, Order::Rgba), pattern.frame(5 + ROUND, Order::Rgba));
+        let (a, b) = (
+            pattern.frame(5, Order::Rgba),
+            pattern.frame(5 + ROUND, Order::Rgba),
+        );
         let rows = (180 * 7 / 10) as usize * 320 * 4;
         let band = (180 / 14 + 180 / 6) as usize * 320 * 4;
         assert_eq!(a[band..rows], b[band..rows]);

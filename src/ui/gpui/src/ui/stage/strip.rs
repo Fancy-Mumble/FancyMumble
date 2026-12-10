@@ -4,7 +4,8 @@
 //! named here and not drawn twice.
 
 use gpui::{
-    AnyElement, Context, MouseButton, MouseDownEvent, ParentElement, Styled, div, hsla, prelude::*, px,
+    AnyElement, Context, MouseButton, MouseDownEvent, ParentElement, Styled, div, hsla, prelude::*,
+    px,
 };
 
 use super::super::Shell;
@@ -33,21 +34,31 @@ pub(super) fn strip(
         .enumerate()
         .map(|(at, feed)| tile(shell, feed, at, focused == Some(feed), theme, cx))
         .collect();
-    crate::ui::kit::ScrollArea::div("stage-strip", div()
-        .id("stage-strip")
-        .debug_selector(|| "stage-strip".to_owned())
-        .w(px(RAIL))
-        .flex_none()
-        .flex()
-        .flex_col()
-        .gap(px(6.0))
-        .overflow_y_scroll()
-        .children(tiles))
-        .into_any_element()
+    crate::ui::kit::ScrollArea::div(
+        "stage-strip",
+        div()
+            .id("stage-strip")
+            .debug_selector(|| "stage-strip".to_owned())
+            .w(px(RAIL))
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .overflow_y_scroll()
+            .children(tiles),
+    )
+    .into_any_element()
 }
 
 /// One feed in the strip.
-fn tile(shell: &Shell, feed: &Feed, at: usize, large: bool, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement {
+fn tile(
+    shell: &Shell,
+    feed: &Feed,
+    at: usize,
+    large: bool,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
     let (session, camera) = (feed.session(), feed.camera);
     let popped = shell.stage.popped_feed() == Some((session, camera));
     let badge = match (popped, kind_of(shell, feed)) {
@@ -109,7 +120,11 @@ fn tile(shell: &Shell, feed: &Feed, at: usize, large: bool, theme: &Theme, cx: &
                 .right(px(4.0))
                 .text_size(px(8.5))
                 .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_color(if camera { theme.c.ok } else { hsla(0.6, 0.12, 0.73, 1.0) })
+                .text_color(if camera {
+                    theme.c.ok
+                } else {
+                    hsla(0.6, 0.12, 0.73, 1.0)
+                })
                 .child(badge),
         )
         .into_any_element()

@@ -4,7 +4,9 @@
 //! and signing out the device one is on are refused, and everything else is
 //! done, acknowledged, and the account said again.
 
-use crate::engine::{AccountAck, AccountAction, AccountDevice, AccountNews, AccountSettings, DeviceLink};
+use crate::engine::{
+    AccountAck, AccountAction, AccountDevice, AccountNews, AccountSettings, DeviceLink,
+};
 
 /// The device the demo is signed in from.
 const THIS_DEVICE: &str = "d-this";
@@ -72,7 +74,11 @@ impl Desk {
 
     /// Answer `action`, proved with `proof`: the acknowledgement, and the
     /// account after it where it changed.
-    pub(crate) fn answer(&mut self, action: AccountAction, proof: Option<&str>) -> Vec<AccountNews> {
+    pub(crate) fn answer(
+        &mut self,
+        action: AccountAction,
+        proof: Option<&str>,
+    ) -> Vec<AccountNews> {
         if action == AccountAction::Query {
             return vec![AccountNews::Settings(self.account())];
         }
@@ -91,7 +97,9 @@ impl Desk {
                     ok: true,
                     error: None,
                     totp_uri: secret.as_ref().map(|secret| {
-                        format!("otpauth://totp/settings-test:Alex?secret={secret}&issuer=settings-test")
+                        format!(
+                            "otpauth://totp/settings-test:Alex?secret={secret}&issuer=settings-test"
+                        )
                     }),
                     totp_secret: secret,
                 }),
@@ -167,7 +175,9 @@ impl Desk {
 
     /// Register a device ahead for a link, and the link.
     pub(crate) fn offer(&mut self) -> DeviceLink {
-        self.account.devices.retain(|known| known.id != LINKED_DEVICE);
+        self.account
+            .devices
+            .retain(|known| known.id != LINKED_DEVICE);
         self.account.devices.push(AccountDevice {
             id: LINKED_DEVICE.to_owned(),
             name: "New device".to_owned(),
@@ -205,7 +215,10 @@ mod tests {
         assert!(!acked(&desk.answer(AccountAction::SetPassword("short".into()), None)).0);
         assert!(acked(&desk.answer(AccountAction::SetPassword("long enough".into()), None)).0);
         let refused = desk.answer(AccountAction::Rename("Kim".into()), None);
-        assert_eq!(acked(&refused).1.as_deref(), Some("the current password is wrong"));
+        assert_eq!(
+            acked(&refused).1.as_deref(),
+            Some("the current password is wrong")
+        );
         assert!(acked(&desk.answer(AccountAction::Rename("Kim".into()), Some("long enough"))).0);
         assert_eq!(desk.account().name.as_deref(), Some("Kim"));
     }

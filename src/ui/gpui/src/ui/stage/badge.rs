@@ -29,7 +29,11 @@ impl RenderOnce for LiveBadge {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = ActiveTheme::get(cx);
         let (ink, says, tip) = if self.relayed {
-            (theme.c.bad, t!("Live"), t!("Sharing screen (server-relayed)"))
+            (
+                theme.c.bad,
+                t!("Live"),
+                t!("Sharing screen (server-relayed)"),
+            )
         } else {
             (theme.c.warn, t!("P2P"), t!("Sharing screen (peer-to-peer)"))
         };

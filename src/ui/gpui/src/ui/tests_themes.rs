@@ -133,14 +133,24 @@ fn a_drawn_skin_stands_the_docks_switches_across_it_as_a_bank(cx: &mut TestAppCo
     let (_shell, _engine, cx) = shell(cx);
     let switch = |cx: &mut VisualTestContext, part| cx.debug_bounds(part).expect("on screen");
     // Plain: small buttons beside the face, of the web UI's size.
-    assert_eq!(switch(cx, "mute").size, gpui::size(gpui::px(30.0), gpui::px(28.0)));
+    assert_eq!(
+        switch(cx, "mute").size,
+        gpui::size(gpui::px(30.0), gpui::px(28.0))
+    );
     wear("nimbus", Mode::Dark, cx);
-    let (mute, deafen, share) = (switch(cx, "mute"), switch(cx, "deafen"), switch(cx, "share-screen"));
+    let (mute, deafen, share) = (
+        switch(cx, "mute"),
+        switch(cx, "deafen"),
+        switch(cx, "share-screen"),
+    );
     assert_eq!(mute.size.height, gpui::px(34.0), "the web UI's 34");
     assert_eq!(mute.size.width, deafen.size.width, "equal shares");
     assert_eq!(deafen.size.width, share.size.width);
     let face = switch(cx, "own-face");
-    assert!(mute.left() <= face.left() + gpui::px(1.0), "across the card, under the face too");
+    assert!(
+        mute.left() <= face.left() + gpui::px(1.0),
+        "across the card, under the face too"
+    );
 }
 
 #[gpui::test]
@@ -184,7 +194,11 @@ fn the_kits_parts_keep_their_size_from_theme_to_theme(cx: &mut TestAppContext) {
 struct Spacing(f32);
 
 impl gpui::Render for Spacing {
-    fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+    fn render(
+        &mut self,
+        _: &mut gpui::Window,
+        _: &mut gpui::Context<Self>,
+    ) -> impl gpui::IntoElement {
         use gpui::{div, prelude::*, px};
         const SENTENCE: &str = "Speak to hear yourself";
         let line = |name: &'static str| div().flex_none().debug_selector(move || name.to_owned());
@@ -193,7 +207,12 @@ impl gpui::Render for Spacing {
             .line_height(px(14.0))
             .font_family("Inter")
             .child(div().flex().child(line("plain").child(SENTENCE)))
-            .child(div().flex().letter_spacing(0.1).child(line("spaced").child(SENTENCE)))
+            .child(
+                div()
+                    .flex()
+                    .letter_spacing(0.1)
+                    .child(line("spaced").child(SENTENCE)),
+            )
             .child(
                 div()
                     .w(px(self.0 + 2.0))
@@ -249,7 +268,10 @@ fn inter_is_bundled_at_the_weight_poster_labels_ask_for() {
             (face.weight().to_number() == 900).then(|| (named(16), named(17)))
         })
         .collect();
-    assert_eq!(blacks, [(Some("Inter".to_owned()), Some("Black".to_owned()))]);
+    assert_eq!(
+        blacks,
+        [(Some("Inter".to_owned()), Some("Black".to_owned()))]
+    );
 }
 /// What the window is held by at `x`, `y` (window pixels).
 fn area_at(cx: &mut VisualTestContext, x: f32, y: f32) -> Option<gpui::WindowControlArea> {
@@ -268,7 +290,10 @@ fn a_window_without_a_band_is_held_along_its_top(cx: &mut TestAppContext) {
     wear("nimbus", Mode::Dark, cx);
     let strip = cx.debug_bounds("drag-strip").expect("a strip");
     let corner = cx.debug_bounds("corner-controls").expect("the corner tab");
-    assert!((f32::from(strip.size.height) - 24.0).abs() < 0.5, "{strip:?}");
+    assert!(
+        (f32::from(strip.size.height) - 24.0).abs() < 0.5,
+        "{strip:?}"
+    );
     // Across every column, rail, channels and conversation, up to the
     // corner tab.
     let mut x = f32::from(strip.left()) + 4.0;
@@ -277,7 +302,10 @@ fn a_window_without_a_band_is_held_along_its_top(cx: &mut TestAppContext) {
         x += 37.0;
     }
     // The tab's name holds it too.
-    let name = (f32::from(corner.left()) + 30.0, f32::from(corner.center().y));
+    let name = (
+        f32::from(corner.left()) + 30.0,
+        f32::from(corner.center().y),
+    );
     assert_eq!(area_at(cx, name.0, name.1), Some(Drag));
     // Below the strip a control takes its own press.
     let widen = cx.debug_bounds("rail-widen").expect("the rail's expander");
@@ -288,6 +316,10 @@ fn a_window_without_a_band_is_held_along_its_top(cx: &mut TestAppContext) {
     wear("dark", Mode::Dark, cx);
     let band = cx.debug_bounds("band").expect("the band");
     let middle = (f32::from(band.center().x), f32::from(band.center().y));
-    assert_eq!(area_at(cx, middle.0, middle.1), Some(Drag), "held by its band");
+    assert_eq!(
+        area_at(cx, middle.0, middle.1),
+        Some(Drag),
+        "held by its band"
+    );
     assert_eq!(area_at(cx, middle.0, f32::from(band.bottom()) + 10.0), None);
 }
