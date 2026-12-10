@@ -9,7 +9,10 @@
 
 use std::sync::Arc;
 
-use gpui::{Context, Div, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
+use gpui::{
+    AnimationExt as _, Context, Div, IntoElement, ParentElement, SharedString, Styled, div,
+    prelude::*, px,
+};
 
 use super::super::Shell;
 use super::super::kit::{FocusPicker, Reachable, Slider, SliderRow};
@@ -198,6 +201,7 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> D
     wash.a = shell.chrome.wall_wash.clamp(0.0, 1.0);
     let walls = &shell.chrome.walls;
     let lit = &shell.panels.settings.lit;
+    let preparing = shell.panels.settings.wall_preparing;
     let shown = walls.current().zip(shell.chrome.wall.clone());
     div()
         .child(super::heading(lit, t!("Chat background")).hint(t!(
@@ -217,9 +221,10 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> D
                         let active = walls.shown.as_ref() == Some(file);
                         saved_tile((at, file.clone()), picture, focus, active, theme, cx)
                     },
-                )),
+                ))
+                .when(preparing, |shelf| shelf.child(preparing_tile(theme))),
         )
-        .child(choose(theme, cx))
+        .child(choose(preparing, theme, cx))
         .when_some(shown, |group, (current, picture)| {
             group
                 .child(super::heading(lit, t!("Focus point")).hint(t!(
@@ -396,9 +401,74 @@ fn saved_tile(
         .child(Reachable::new(remove, forget).corner(px(9.0)))
 }
 
-/// The way to choose a picture, drawn as a dashed box of its own.
-fn choose(theme: &Theme, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
+/// Where the picture just chosen will go on the shelf, breathing while it
+/// is read and scaled.
+fn preparing_tile(theme: &Theme) -> impl IntoElement + use<> {
+    let shows = div()
+        .size_full()
+        .border_1()
+        .border_color(theme.c.accent_line)
+        .bg(theme.c.accent)
+        .with_animation(
+            "wall-preparing-pulse",
+            gpui::Animation::new(std::time::Duration::from_millis(1100))
+                .repeat()
+                .with_easing(gpui::pulsating_between(0.12, 0.35)),
+            |shows, delta| shows.opacity(delta),
+        );
+    tile(
+        "wall-preparing".into(),
+        div().child(shows),
+        t!("Preparing the picture…"),
+        false,
+        theme,
+    )
+}
+
+/// The way to choose a picture, drawn as a dashed box of its own. While a
+/// chosen one is still being prepared it says so, with a bar running along
+/// it, and takes no other.
+fn choose(preparing: bool, theme: &Theme, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
     let accent_line = theme.c.accent_line;
+    if preparing {
+        let busy = div()
+            .id("wall-choose")
+            .debug_selector(|| "wall-choose-preparing".to_owned())
+            .mt(px(10.0))
+            .relative()
+            .overflow_hidden()
+            .px(px(12.0))
+            .py(px(9.0))
+            .rounded(theme.skin.radius_md)
+            .border_1()
+            .border_dashed()
+            .border_color(accent_line)
+            .text_size(px(11.0))
+            .text_color(theme.c.text)
+            .cursor_default()
+            .child(t!("Preparing the picture…"))
+            .child(
+                div()
+                    .absolute()
+                    .bottom_0()
+                    .left_0()
+                    .w_full()
+                    .h(px(2.0))
+                    .child(
+                        div()
+                            .h_full()
+                            .w(gpui::relative(0.3))
+                            .bg(theme.c.accent)
+                            .with_animation(
+                                "wall-preparing-bar",
+                                gpui::Animation::new(std::time::Duration::from_millis(1100))
+                                    .repeat(),
+                                |bar, delta| bar.ml(gpui::relative(delta * 1.3 - 0.3)),
+                            ),
+                    ),
+            );
+        return div().flex().child(busy).into_any_element();
+    }
     let button = div()
         .id("wall-choose")
         .debug_selector(|| "wall-choose".to_owned())
@@ -418,5 +488,8 @@ fn choose(theme: &Theme, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
         .hover(move |style| style.border_color(accent_line))
         .on_click(cx.listener(|shell, _, _, cx| shell.pick_wall(cx)))
         .child(t!("Choose a picture — shown behind chat"));
-    div().flex().child(Reachable::new("wall-choose", button))
+    div()
+        .flex()
+        .child(Reachable::new("wall-choose", button))
+        .into_any_element()
 }

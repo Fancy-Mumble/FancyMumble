@@ -136,7 +136,8 @@ impl Screen {
                 Picture::Texture(texture)
             }
             Err(_) => {
-                let Some(pixels) = image::RgbaImage::from_raw(frame.width, frame.height, frame.bgra)
+                let Some(pixels) =
+                    image::RgbaImage::from_raw(frame.width, frame.height, frame.bgra)
                 else {
                     return;
                 };
@@ -155,12 +156,12 @@ impl Screen {
     fn paint(&mut self, bounds: Bounds<Pixels>, fit: Fit, pan: (f32, f32), window: &mut Window) {
         let scale = window.scale_factor();
         let room = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-        let picture_size = if self.sent.0 > 0 { self.sent } else { self.size };
-        let mut laid = fit.place(
-            (picture_size.0 as f32, picture_size.1 as f32),
-            room,
-            scale,
-        );
+        let picture_size = if self.sent.0 > 0 {
+            self.sent
+        } else {
+            self.size
+        };
+        let mut laid = fit.place((picture_size.0 as f32, picture_size.1 as f32), room, scale);
         if fit == Fit::Actual {
             let reach = |laid: f32, room: f32| ((laid - room) / 2.0).max(0.0);
             let (across, down) = (reach(laid.width, room.0), reach(laid.height, room.1));

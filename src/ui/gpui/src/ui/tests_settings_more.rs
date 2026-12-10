@@ -36,7 +36,12 @@ fn reach(shell: &Entity<Shell>, cx: &mut VisualTestContext, selector: &'static s
 
 /// Click into the field tagged `selector` and type `text` there, over what
 /// it held.
-fn type_into(shell: &Entity<Shell>, cx: &mut VisualTestContext, selector: &'static str, text: &str) {
+fn type_into(
+    shell: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+    selector: &'static str,
+    text: &str,
+) {
     reach(shell, cx, selector);
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input(text);
@@ -57,7 +62,13 @@ fn shown(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> AccountSettings {
 }
 
 /// A shell on the demo server with the Account page open.
-fn on_account(cx: &mut TestAppContext) -> (Entity<Shell>, std::sync::Arc<DemoEngine>, &mut VisualTestContext) {
+fn on_account(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<Shell>,
+    std::sync::Arc<DemoEngine>,
+    &mut VisualTestContext,
+) {
     let (shell, engine, cx) = shell(cx);
     cx.simulate_keystrokes("ctrl-,");
     click(cx, "settings-account");
@@ -90,7 +101,12 @@ fn a_server_without_fancy_mumble_has_no_account_page(cx: &mut TestAppContext) {
     cx.simulate_input("2fa");
     cx.run_until_parked();
     shell.read_with(cx, |shell, cx| {
-        let typed = shell.panels.settings.search.as_ref().map(|s| s.field.read(cx).text().to_owned());
+        let typed = shell
+            .panels
+            .settings
+            .search
+            .as_ref()
+            .map(|s| s.field.read(cx).text().to_owned());
         assert_eq!(typed.as_deref(), Some("2fa"));
     });
     assert!(cx.debug_bounds("found-account").is_none());
@@ -109,7 +125,10 @@ fn a_password_set_from_the_page_then_proves_every_change(cx: &mut TestAppContext
     }
     reach(&shell, cx, "account-password-save");
     assert!(engine.account().expect("held").has_password);
-    assert!(shown(&shell, cx).has_password, "the page shows what the server said");
+    assert!(
+        shown(&shell, cx).has_password,
+        "the page shows what the server said"
+    );
     // The fields that were typed are let go of once it is done.
     shell.read_with(cx, |shell, cx| {
         let page = shell.panels.settings.account.as_ref().expect("open");
@@ -118,13 +137,20 @@ fn a_password_set_from_the_page_then_proves_every_change(cx: &mut TestAppContext
     // From now on a change waits for the password.
     type_into(&shell, cx, "account-name", "Kim");
     reach(&shell, cx, "account-rename");
-    assert_eq!(engine.account().expect("held").name.as_deref(), Some("Alex"));
+    assert_eq!(
+        engine.account().expect("held").name.as_deref(),
+        Some("Alex")
+    );
     type_into(&shell, cx, "account-current", "short and long enough");
     reach(&shell, cx, "account-rename");
     assert_eq!(engine.account().expect("held").name.as_deref(), Some("Kim"));
     // The server says so of the user, and the overview reads it.
     shell.read_with(cx, |shell, _| {
-        let own = shell.snapshot.users.iter().find(|user| Some(user.session) == shell.snapshot.own_session);
+        let own = shell
+            .snapshot
+            .users
+            .iter()
+            .find(|user| Some(user.session) == shell.snapshot.own_session);
         assert_eq!(own.map(|user| user.name.as_ref()), Some("Kim"));
     });
 }
@@ -143,7 +169,8 @@ fn a_wrong_password_is_said_on_the_row_of_the_change(cx: &mut TestAppContext) {
     shell.read_with(cx, |shell, _| {
         let page = shell.panels.settings.account.as_ref().expect("open");
         assert_eq!(
-            page.refusal_of(super::settings::account::ids::SET_EMAIL).as_deref(),
+            page.refusal_of(super::settings::account::ids::SET_EMAIL)
+                .as_deref(),
             Some("the current password is wrong")
         );
     });
@@ -153,7 +180,10 @@ fn a_wrong_password_is_said_on_the_row_of_the_change(cx: &mut TestAppContext) {
 fn two_factor_is_enrolled_from_its_code_and_turned_off_with_another(cx: &mut TestAppContext) {
     let (shell, engine, cx) = on_account(cx);
     reach(&shell, cx, "account-totp-begin");
-    assert!(cx.debug_bounds("account-totp-qr").is_some(), "the code to scan");
+    assert!(
+        cx.debug_bounds("account-totp-qr").is_some(),
+        "the code to scan"
+    );
     // The ways in for those who cannot scan, one behind the other.
     reach(&shell, cx, "account-totp-cant-scan");
     assert!(cx.debug_bounds("account-totp-uri").is_some());
@@ -166,7 +196,8 @@ fn two_factor_is_enrolled_from_its_code_and_turned_off_with_another(cx: &mut Tes
     shell.read_with(cx, |shell, _| {
         let page = shell.panels.settings.account.as_ref().expect("open");
         assert_eq!(
-            page.refusal_of(super::settings::account::ids::TOTP_VERIFY).as_deref(),
+            page.refusal_of(super::settings::account::ids::TOTP_VERIFY)
+                .as_deref(),
             Some("totp_wrong_code")
         );
     });
@@ -247,7 +278,13 @@ fn kept(engine: &DemoEngine) -> Vec<(String, Vec<String>)> {
 /// The words of the chips tagged `tag` on the page, as drawn.
 fn asking_step(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<usize> {
     shell.read_with(cx, |shell, _| {
-        shell.panels.settings.onboarding.asking.as_ref().map(|asking| asking.step)
+        shell
+            .panels
+            .settings
+            .onboarding
+            .asking
+            .as_ref()
+            .map(|asking| asking.step)
     })
 }
 
@@ -276,14 +313,20 @@ fn channels_and_roles_show_what_the_answers_give_and_are_answered_again(cx: &mut
     assert_eq!(
         kept(&engine),
         [
-            ("why".to_owned(), vec!["listen".to_owned(), "music".to_owned()]),
+            (
+                "why".to_owned(),
+                vec!["listen".to_owned(), "music".to_owned()]
+            ),
             ("when".to_owned(), vec!["weekends".to_owned()]),
         ]
     );
     shell.read_with(cx, |shell, _| {
         let response = shell.panels.settings.onboarding.response.as_ref();
         let config = shell.engine.onboarding_config().expect("questions");
-        assert_eq!(crate::engine::visible_channels(&config, response), [1, 2, 3]);
+        assert_eq!(
+            crate::engine::visible_channels(&config, response),
+            [1, 2, 3]
+        );
         assert_eq!(
             crate::engine::role_labels(&config, response),
             ["musicians", "listeners"]
@@ -308,13 +351,20 @@ fn starting_over_asks_with_nothing_ticked_and_a_required_question_holds_the_way_
     click(cx, "onboarding-back");
     assert_eq!(asking_step(&shell, cx), Some(1));
     // The demo kept its answers until the new ones are finished.
-    assert_eq!(kept(&engine), [("why".to_owned(), vec!["music".to_owned()])]);
+    assert_eq!(
+        kept(&engine),
+        [("why".to_owned(), vec!["music".to_owned()])]
+    );
 }
 
 #[gpui::test]
 fn the_questions_are_asked_by_themselves_until_skipped(cx: &mut TestAppContext) {
     let (shell, engine, cx) = shell(cx);
-    assert_eq!(asking_step(&shell, cx), None, "answered: not asked on connecting");
+    assert_eq!(
+        asking_step(&shell, cx),
+        None,
+        "answered: not asked on connecting"
+    );
     engine.questions().response = None;
     shell.update(cx, |shell, cx| {
         shell.onboarding_news(crate::engine::OnboardingNews::Response(None), cx);
@@ -353,7 +403,10 @@ fn the_plugins_page_lists_what_the_server_runs_and_where_the_bridge_stands(
     assert!(cx.debug_bounds("plugin-1").is_some());
     shell.read_with(cx, |shell, _| {
         let plugins = &shell.panels.settings.plugins;
-        assert_eq!(plugins.listed[0].capabilities, ["slash_commands", "settings_panel"]);
+        assert_eq!(
+            plugins.listed[0].capabilities,
+            ["slash_commands", "settings_panel"]
+        );
         assert!(plugins.bridge.is_some_and(|bridge| !bridge.installed));
     });
 }
@@ -373,19 +426,26 @@ fn a_jump_key_finds_somebody_on_another_server_and_turns_to_it(cx: &mut TestAppC
         .people
         .push(("other-server".to_owned(), 42, "far-hash".to_owned()));
     shell.update(cx, |shell, _| {
-        shell.panels.settings.jumps.push(crate::store::UserShortcut {
-            id: "us-1".to_owned(),
-            hotkey: "Ctrl+Alt+2".to_owned(),
-            user_name: "Wanderer".to_owned(),
-            user_hash: Some("far-hash".to_owned()),
-            server_id: None,
-            server_label: None,
-        });
+        shell
+            .panels
+            .settings
+            .jumps
+            .push(crate::store::UserShortcut {
+                id: "us-1".to_owned(),
+                hotkey: "Ctrl+Alt+2".to_owned(),
+                user_name: "Wanderer".to_owned(),
+                user_hash: Some("far-hash".to_owned()),
+                server_id: None,
+                server_label: None,
+            });
     });
     let pressed = gpui::Keystroke::parse("ctrl-alt-2").expect("a key");
     let heard = shell.update(cx, |shell, cx| shell.hear_jump_key(&pressed, cx));
     assert!(heard);
-    assert_eq!(engine.elsewhere().turned_to.as_deref(), Some("other-server"));
+    assert_eq!(
+        engine.elsewhere().turned_to.as_deref(),
+        Some("other-server")
+    );
     shell.read_with(cx, |shell, _| {
         assert_eq!(shell.open, Some(crate::engine::Conversation::Direct(42)));
     });
@@ -396,7 +456,9 @@ fn a_named_whisper_target_is_made_bound_held_and_kept(cx: &mut TestAppContext) {
     let dir = std::env::temp_dir().join(format!("fancy-gpui-more-whispers-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let (shell, engine, cx) = shell(cx);
-    shell.update(cx, |shell, _| shell.store = Some(crate::store::Store::new(&dir)));
+    shell.update(cx, |shell, _| {
+        shell.store = Some(crate::store::Store::new(&dir))
+    });
     cx.simulate_keystrokes("ctrl-,");
     click(cx, "settings-shortcuts");
     reach(&shell, cx, "whisper-add");
@@ -405,16 +467,31 @@ fn a_named_whisper_target_is_made_bound_held_and_kept(cx: &mut TestAppContext) {
     reach(&shell, cx, "whisper-pick");
     click(cx, "whisper-pick-1");
     reach(&shell, cx, "whisper-save");
-    let target = shell.read_with(cx, |shell, _| shell.panels.settings.whispers.targets[0].clone());
+    let target = shell.read_with(cx, |shell, _| {
+        shell.panels.settings.whispers.targets[0].clone()
+    });
     assert_eq!(target.name, "Whisper 1");
     assert_eq!(target.users[0].name, "Flora");
-    assert_eq!(target.users[0].hash.as_deref(), Some("h2"), "kept by certificate");
+    assert_eq!(
+        target.users[0].hash.as_deref(),
+        Some("h2"),
+        "kept by certificate"
+    );
     // Registered ahead in its own slot, the first after the menu's whisper.
-    assert_eq!(engine.elsewhere().slots.get(&2).map(|reach| reach.sessions.clone()), Some(vec![2]));
+    assert_eq!(
+        engine
+            .elsewhere()
+            .slots
+            .get(&2)
+            .map(|reach| reach.sessions.clone()),
+        Some(vec![2])
+    );
     // Its key chosen by pressing it, then held to whisper and let go.
     reach(&shell, cx, "whisper-key-0");
     cx.simulate_keystrokes("ctrl-alt-3");
-    let kept = shell.read_with(cx, |shell, _| shell.panels.settings.whispers.targets[0].hotkey.clone());
+    let kept = shell.read_with(cx, |shell, _| {
+        shell.panels.settings.whispers.targets[0].hotkey.clone()
+    });
     assert_eq!(kept, "Ctrl+Alt+3");
     let pressed = gpui::Keystroke::parse("ctrl-alt-3").expect("a key");
     assert!(shell.update(cx, |shell, cx| shell.hear_whisper_key(&pressed, cx)));
@@ -423,7 +500,13 @@ fn a_named_whisper_target_is_made_bound_held_and_kept(cx: &mut TestAppContext) {
     assert_eq!(engine.elsewhere().whispering, None);
     // Kept across a restart.
     let stored = crate::store::Store::new(&dir).settings().whisper_targets;
-    assert_eq!(stored, [crate::store::WhisperBinding { hotkey: "Ctrl+Alt+3".into(), ..target }]);
+    assert_eq!(
+        stored,
+        [crate::store::WhisperBinding {
+            hotkey: "Ctrl+Alt+3".into(),
+            ..target
+        }]
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -439,7 +522,12 @@ fn a_shout_to_the_current_channel_follows_the_user_and_a_removed_target_frees_it
     reach(&shell, cx, "whisper-mode-1");
     reach(&shell, cx, "whisper-links");
     reach(&shell, cx, "whisper-save");
-    let reach_now = engine.elsewhere().slots.get(&2).cloned().expect("registered");
+    let reach_now = engine
+        .elsewhere()
+        .slots
+        .get(&2)
+        .cloned()
+        .expect("registered");
     assert_eq!((reach_now.channel, reach_now.links), (Some(1), true));
     reach(&shell, cx, "whisper-remove-0");
     assert!(engine.elsewhere().slots.is_empty(), "its slot emptied");

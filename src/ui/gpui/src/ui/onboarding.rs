@@ -73,7 +73,11 @@ impl Shell {
         if !self.engine.onboarding_offered() || self.panels.settings.onboarding.asking.is_some() {
             return;
         }
-        let Some(config) = self.engine.onboarding_config().filter(|config| config.enabled) else {
+        let Some(config) = self
+            .engine
+            .onboarding_config()
+            .filter(|config| config.enabled)
+        else {
             return;
         };
         let onboarding = &mut self.panels.settings.onboarding;
@@ -146,7 +150,13 @@ impl Shell {
     /// Choose `answer` of the question `question`: the only one where one
     /// is asked for (choosing it again leaves it chosen), or one more, or
     /// one less, where several are.
-    fn choose_answer(&mut self, question: &str, answer: &str, several: bool, cx: &mut Context<Self>) {
+    fn choose_answer(
+        &mut self,
+        question: &str,
+        answer: &str,
+        several: bool,
+        cx: &mut Context<Self>,
+    ) {
         let Some(asking) = &mut self.panels.settings.onboarding.asking else {
             return;
         };
@@ -228,7 +238,10 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> O
     let asking = shell.panels.settings.onboarding.asking.as_ref()?;
     let config = shell.engine.onboarding_config()?;
     let steps = config.questions.len() + 1;
-    let question = asking.step.checked_sub(1).and_then(|at| config.questions.get(at));
+    let question = asking
+        .step
+        .checked_sub(1)
+        .and_then(|at| config.questions.get(at));
     let (title, says): (SharedString, SharedString) = match question {
         None => (t!("Welcome!"), t!("Let's tailor your view of this server.")),
         Some(question) => (
@@ -241,7 +254,11 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> O
         ),
     };
     let answered = question.is_none_or(|question| {
-        !question.required || asking.chosen.get(&question.id).is_some_and(|chosen| !chosen.is_empty())
+        !question.required
+            || asking
+                .chosen
+                .get(&question.id)
+                .is_some_and(|chosen| !chosen.is_empty())
     });
     let last = asking.step + 1 >= steps;
     let body = match question {
@@ -293,7 +310,12 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> O
                         .child(title),
                 ),
         )
-        .child(div().text_size(px(12.5)).text_color(theme.c.muted).child(says));
+        .child(
+            div()
+                .text_size(px(12.5))
+                .text_color(theme.c.muted)
+                .child(says),
+        );
     let rail = div().flex().gap(px(4.0)).children((0..steps).map(|at| {
         div()
             .h(px(3.0))
@@ -320,7 +342,12 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> O
 
 /// The channels everybody gets, shown before the first question.
 fn everybodys(shell: &Shell, config: &OnboardingConfig, theme: &Theme) -> gpui::Div {
-    let muted = |words: SharedString| div().text_size(px(12.5)).text_color(theme.c.muted).child(words);
+    let muted = |words: SharedString| {
+        div()
+            .text_size(px(12.5))
+            .text_color(theme.c.muted)
+            .child(words)
+    };
     if config.default_channel_ids.is_empty() {
         return div().child(muted(t!(
             "You'll start with the full channel list. Answer the next questions to narrow it down."
@@ -369,8 +396,11 @@ fn answer_row(
 ) -> impl IntoElement + use<> {
     let id = SharedString::from(format!("onboarding-answer-{at}"));
     let selector = id.clone();
-    let (question_id, answer_id, several) =
-        (question.id.clone(), answer.id.clone(), question.multi_select);
+    let (question_id, answer_id, several) = (
+        question.id.clone(),
+        answer.id.clone(),
+        question.multi_select,
+    );
     let line = theme.c.accent_line;
     let row = div()
         .id(id.clone())
@@ -382,14 +412,27 @@ fn answer_row(
         .py(px(10.0))
         .rounded(px(11.0))
         .cursor_pointer()
-        .bg(if on { theme.c.accent_soft } else { theme.c.card })
+        .bg(if on {
+            theme.c.accent_soft
+        } else {
+            theme.c.card
+        })
         .border_1()
-        .border_color(if on { theme.c.accent_line } else { theme.c.line2 })
+        .border_color(if on {
+            theme.c.accent_line
+        } else {
+            theme.c.line2
+        })
         .hover(move |style| style.border_color(line))
         .on_click(cx.listener(move |shell, _, _, cx| {
             shell.choose_answer(&question_id, &answer_id, several, cx);
         }))
-        .children(answer.emoji.clone().map(|emoji| div().text_size(px(17.0)).child(emoji)))
+        .children(
+            answer
+                .emoji
+                .clone()
+                .map(|emoji| div().text_size(px(17.0)).child(emoji)),
+        )
         .child(
             div()
                 .flex_1()

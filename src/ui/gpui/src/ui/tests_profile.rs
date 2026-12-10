@@ -50,7 +50,9 @@ fn said(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Said {
 }
 
 #[gpui::test]
-fn an_older_profile_shows_only_its_words_says_so_and_reads_no_picture(cx: &mut TestAppContext) {
+fn an_older_profile_draws_its_pictures_small_on_the_card_and_words_elsewhere(
+    cx: &mut TestAppContext,
+) {
     let (shell, engine, cx) = shell(cx);
     let big = png(1600, 1200);
     let address = crate::picture::data_uri(&big).expect("an address");
@@ -73,11 +75,27 @@ fn an_older_profile_shows_only_its_words_says_so_and_reads_no_picture(cx: &mut T
         "no colours"
     );
     assert!(words.blocks.is_empty(), "nothing set apart: basics only");
-    assert!(cx.debug_bounds("card-older-format").is_some(), "says so");
+    // The card reads it apart as blocks, as the web UI draws its HTML,
+    // with its pictures whole, to be scaled to their tiles and not
+    // shrunk to a stored thumbnail's grain.
+    let older = shell.read_with(cx, |shell, _| {
+        shell.info.as_ref().expect("the card").written.older.clone()
+    });
+    let shown = older.expect("read as blocks");
+    assert_eq!(shown.thumbs.len(), 2);
+    for thumb in &shown.thumbs {
+        let thumb = thumb.as_ref().expect("a picture");
+        assert_eq!(thumb.bytes(), &big[..], "whole");
+    }
+    for picture in shown.about.pictures() {
+        assert_eq!((picture.width, picture.height), (1600, 1200), "its shape");
+    }
     assert!(cx.debug_bounds("card-about").is_some());
+    assert!(cx.debug_bounds("card-about-picture-0").is_some());
+    assert!(cx.debug_bounds("card-about-picture-1").is_some());
     assert!(
-        cx.debug_bounds("card-about-picture-0").is_none(),
-        "no pictures drawn"
+        cx.debug_bounds("card-older-format").is_none(),
+        "more than its words are shown"
     );
     assert!(
         cx.debug_bounds("card-convert").is_none(),
@@ -102,6 +120,36 @@ fn a_comment_of_another_client_is_read_the_same_way_without_the_line(cx: &mut Te
         Said::Older { flagged: false, .. }
     ));
     assert!(cx.debug_bounds("card-older-format").is_none());
+}
+
+#[gpui::test]
+fn an_older_profile_without_pictures_keeps_its_words_and_the_line(cx: &mut TestAppContext) {
+    let (shell, engine, cx) = shell(cx);
+    engine.set_comment_of(
+        2,
+        r#"<!--FANCY:{"v":1}--><p>Only <b>words</b></p>"#.to_owned(),
+    );
+    pin(&shell, cx, 2);
+    let older = shell.read_with(cx, |shell, _| {
+        shell
+            .info
+            .as_ref()
+            .expect("the card")
+            .written
+            .older
+            .is_some()
+    });
+    assert!(!older, "nothing to read apart");
+    assert!(cx.debug_bounds("card-older-format").is_some(), "says so");
+}
+
+#[gpui::test]
+fn a_plain_mumble_comment_with_a_picture_shows_it_on_the_card(cx: &mut TestAppContext) {
+    let (shell, engine, cx) = shell(cx);
+    let address = crate::picture::data_uri(&png(64, 48)).expect("an address");
+    engine.set_comment_of(2, format!(r#"<p>Hi</p><img src="{address}">"#));
+    pin(&shell, cx, 2);
+    assert!(cx.debug_bounds("card-about-picture-0").is_some());
 }
 
 #[gpui::test]
@@ -272,7 +320,8 @@ fn the_full_profile_is_fetched_only_when_asked_for_and_let_go_of_on_close(cx: &m
 fn ones_own_older_profile_is_converted_after_a_preview_and_saved(cx: &mut TestAppContext) {
     let (shell, engine, cx) = shell(cx);
     pin(&shell, cx, 1);
-    assert!(cx.debug_bounds("card-older-format").is_some());
+    // Its pictures are on the card already; converting still keeps them.
+    assert!(cx.debug_bounds("card-about-picture-0").is_some());
     click(cx, "card-convert");
     cx.run_until_parked();
     shell.read_with(cx, |shell, _| {

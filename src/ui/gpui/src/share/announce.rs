@@ -50,7 +50,9 @@ impl Announcer {
         let members: HashSet<Session> = members.into_iter().collect();
         let moved = self.channel != Some(channel);
         let joined = members.iter().any(|member| !self.told.contains(member));
-        let stale = self.last.is_none_or(|last| now.duration_since(last) >= AGAIN);
+        let stale = self
+            .last
+            .is_none_or(|last| now.duration_since(last) >= AGAIN);
         self.channel = Some(channel);
         self.told = members;
         if moved || joined || stale {

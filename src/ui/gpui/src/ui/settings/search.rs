@@ -72,7 +72,11 @@ const INDEX: &[Entry] = &[
         "What the card shows",
         ["visibility", "hide fields"]
     ),
-    entry!(Account, "Current password", ["password", "prove", "confirm"]),
+    entry!(
+        Account,
+        "Current password",
+        ["password", "prove", "confirm"]
+    ),
     entry!(
         Account,
         "Password sign-in",
@@ -155,17 +159,17 @@ const INDEX: &[Entry] = &[
         "Text size",
         ["font size", "larger", "smaller", "zoom"]
     ),
-    entry!(
-        Personalize,
-        "Message style",
-        ["bubbles", "flat", "compact"]
-    ),
+    entry!(Personalize, "Message style", ["bubbles", "flat", "compact"]),
     entry!(
         Personalize,
         "Chat background",
         ["wallpaper", "blur", "dim", "opacity", "picture"]
     ),
-    entry!(Personalize, "Compact mode", ["density", "avatars", "spacing"]),
+    entry!(
+        Personalize,
+        "Compact mode",
+        ["density", "avatars", "spacing"]
+    ),
     entry!(
         Personalize,
         "Always show message actions",
@@ -191,11 +195,19 @@ const INDEX: &[Entry] = &[
         "Native notifications",
         ["os notifications", "desktop", "toast"]
     ),
-    entry!(Notifications, "Welcome message", ["welcome", "motd", "popup"]),
+    entry!(
+        Notifications,
+        "Welcome message",
+        ["welcome", "motd", "popup"]
+    ),
     entry!(Privacy, "Disable read receipts", ["seen", "read receipts"]),
     entry!(Privacy, "Disable typing indicators", ["typing"]),
     entry!(Privacy, "Disable link previews", ["embeds", "previews"]),
-    entry!(Privacy, "Enable dual-path sending", ["encryption", "dual path"]),
+    entry!(
+        Privacy,
+        "Enable dual-path sending",
+        ["encryption", "dual path"]
+    ),
     entry!(Privacy, "Streamer mode", ["stream", "hide ip"]),
     entry!(Privacy, "Trusted sites", ["links", "browser", "hosts"]),
     entry!(
@@ -218,7 +230,14 @@ const INDEX: &[Entry] = &[
     entry!(
         Shortcuts,
         "Voice - global",
-        ["push to talk", "ptt", "mute", "deafen", "priority", "hotkey"]
+        [
+            "push to talk",
+            "ptt",
+            "mute",
+            "deafen",
+            "priority",
+            "hotkey"
+        ]
     ),
     entry!(Shortcuts, "Voice - in-app", ["activation mode", "hotkey"]),
     entry!(
@@ -256,8 +275,16 @@ const INDEX: &[Entry] = &[
         "Identities",
         ["certificate", "key", "identity", "import", "export"]
     ),
-    entry!(ChannelsRoles, "Visible channels", ["onboarding", "channels"]),
-    entry!(ChannelsRoles, "Your roles", ["onboarding", "groups", "roles"]),
+    entry!(
+        ChannelsRoles,
+        "Visible channels",
+        ["onboarding", "channels"]
+    ),
+    entry!(
+        ChannelsRoles,
+        "Your roles",
+        ["onboarding", "groups", "roles"]
+    ),
     entry!(
         Plugins,
         "Plugins",

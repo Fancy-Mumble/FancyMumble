@@ -45,7 +45,10 @@ impl Quality {
         fps: 60,
     };
     /// As large as it is, at 60.
-    pub(crate) const SOURCE: Self = Self { longest: 0, fps: 60 };
+    pub(crate) const SOURCE: Self = Self {
+        longest: 0,
+        fps: 60,
+    };
     /// "Gaming": smoother, 720p at 30.
     pub(crate) const GAMING: Self = Self::SD;
     /// "Screenshare": clearer text, as large as it is at 5.

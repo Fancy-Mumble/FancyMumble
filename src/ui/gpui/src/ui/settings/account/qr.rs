@@ -65,7 +65,10 @@ mod tests {
         assert_eq!(at(far, BORDER as f32 + 0.5), (0, 0, 0));
         assert_eq!(at(BORDER as f32 + 0.5, far), (0, 0, 0));
         // And inside each finder, its white ring.
-        assert_eq!(at(BORDER as f32 + 1.5, BORDER as f32 + 1.5), (255, 255, 255));
+        assert_eq!(
+            at(BORDER as f32 + 1.5, BORDER as f32 + 1.5),
+            (255, 255, 255)
+        );
         assert!(picture("").is_none());
     }
 }

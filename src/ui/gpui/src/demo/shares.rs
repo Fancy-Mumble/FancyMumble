@@ -66,8 +66,16 @@ impl DemoEngine {
             clear: false,
             clear_all: false,
         };
-        self.tell(EngineEvent::Share(Heard::Stroke(packet("ring", 0xFF_00_CC_00, ring))));
+        self.tell(EngineEvent::Share(Heard::Stroke(packet(
+            "ring",
+            0xFF_00_CC_00,
+            ring,
+        ))));
         let under = vec![0.3, 0.8, 0.45, 0.76, 0.6, 0.8, 0.7, 0.77];
-        self.tell(EngineEvent::Share(Heard::Stroke(packet("under", 0xFF_FF_BB_00, under))));
+        self.tell(EngineEvent::Share(Heard::Stroke(packet(
+            "under",
+            0xFF_FF_BB_00,
+            under,
+        ))));
     }
 }

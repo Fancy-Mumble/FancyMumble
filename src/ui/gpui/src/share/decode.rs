@@ -22,10 +22,22 @@ use super::frame::{Frame, FrameSlot, Pace, Wanted};
 /// What the viewer hands over for one track.
 #[derive(Debug, Clone)]
 pub(crate) enum Unit {
-    #[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+    #[cfg_attr(
+        target_os = "android",
+        expect(
+            dead_code,
+            reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+        )
+    )]
     /// A new `avcC` record: the parameter sets every unit after it needs.
     Config(Vec<u8>),
-    #[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+    #[cfg_attr(
+        target_os = "android",
+        expect(
+            dead_code,
+            reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+        )
+    )]
     /// One access unit, length-prefixed.
     Sample { data: Vec<u8>, keyframe: bool },
 }
@@ -165,7 +177,13 @@ impl Decoding {
         })
     }
 
-    #[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+    #[cfg_attr(
+        target_os = "android",
+        expect(
+            dead_code,
+            reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+        )
+    )]
     /// Take units until the viewer stops sending them.
     pub(crate) fn run(mut self, units: &std::sync::mpsc::Receiver<Unit>) {
         for unit in units {
@@ -239,7 +257,10 @@ impl Decoding {
         let _ = self.counts.skipped.fetch_add(1, Ordering::Relaxed);
         self.needs_key = true;
         let now = Instant::now();
-        if self.woke_unseen.is_none_or(|woke| now.duration_since(woke) >= UNSEEN_WAKE) {
+        if self
+            .woke_unseen
+            .is_none_or(|woke| now.duration_since(woke) >= UNSEEN_WAKE)
+        {
             self.woke_unseen = Some(now);
             self.wake.now();
         }
@@ -247,7 +268,12 @@ impl Decoding {
 }
 
 /// The frame the window draws of `planes`.
-fn make(converter: &mut Converter, slot: &FrameSlot, wanted: &Wanted, planes: &Planes<'_>) -> Frame {
+fn make(
+    converter: &mut Converter,
+    slot: &FrameSlot,
+    wanted: &Wanted,
+    planes: &Planes<'_>,
+) -> Frame {
     let sent = (planes.width, planes.height);
     let (width, height) = wanted.size_for(sent);
     let mut bgra = slot.buffer((width * height * 4) as usize);
@@ -276,7 +302,11 @@ mod tests {
         let mut annexb = AnnexB::default();
         assert!(annexb.configure(&avcc));
         let mut out = Vec::new();
-        annexb.unit(&[0, 0, 0, 3, 0x65, 0xCC, 0xDD, 0, 0, 0, 1, 0x65], true, &mut out);
+        annexb.unit(
+            &[0, 0, 0, 3, 0x65, 0xCC, 0xDD, 0, 0, 0, 1, 0x65],
+            true,
+            &mut out,
+        );
         let mut want = vec![0, 0, 0, 1];
         want.extend_from_slice(&sps);
         want.extend_from_slice(&[0, 0, 0, 1, 0x68, 0xBB]);
@@ -293,7 +323,10 @@ mod tests {
         super::super::replay::encoded((320, 180), frames)
     }
 
-    fn decoding(wanted: &Arc<Wanted>, asked: &Arc<AtomicU64>) -> (Decoding, FrameSlot, Arc<Counts>) {
+    fn decoding(
+        wanted: &Arc<Wanted>,
+        asked: &Arc<AtomicU64>,
+    ) -> (Decoding, FrameSlot, Arc<Counts>) {
         let slot = FrameSlot::default();
         let counts = Arc::new(Counts::default());
         let asked = Arc::clone(asked);
@@ -322,7 +355,10 @@ mod tests {
         assert_eq!(counts.decoded.load(Ordering::Relaxed), 5);
         assert_eq!(counts.sent(), Some((320, 180)));
         let frame = slot.take().expect("a frame");
-        assert_eq!((frame.width, frame.height, frame.sent), (160, 90, (320, 180)));
+        assert_eq!(
+            (frame.width, frame.height, frame.sent),
+            (160, 90, (320, 180))
+        );
         // Made as large as sent, it reads back as the number it was.
         wanted.drawn(320, 180, u32::MAX, super::super::fit::Fit::Actual);
         for unit in sent_as_viewer_sends(3) {
@@ -357,10 +393,17 @@ mod tests {
             decoding.take(unit);
         }
         assert_eq!(counts.decoded.load(Ordering::Relaxed), 0);
-        assert!(asked.load(Ordering::Relaxed) >= 1, "the viewer limits how often");
+        assert!(
+            asked.load(Ordering::Relaxed) >= 1,
+            "the viewer limits how often"
+        );
         for unit in sent_as_viewer_sends(1) {
             decoding.take(unit);
         }
-        assert_eq!(counts.decoded.load(Ordering::Relaxed), 1, "from the keyframe on");
+        assert_eq!(
+            counts.decoded.load(Ordering::Relaxed),
+            1,
+            "from the keyframe on"
+        );
     }
 }

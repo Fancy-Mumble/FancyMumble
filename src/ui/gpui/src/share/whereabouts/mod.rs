@@ -34,7 +34,12 @@ impl Area {
         let [x, y, width, height] = numbers[..] else {
             return None;
         };
-        (width > 0 && height > 0).then_some(Self { x, y, width, height })
+        (width > 0 && height > 0).then_some(Self {
+            x,
+            y,
+            width,
+            height,
+        })
     }
 }
 
@@ -42,7 +47,13 @@ impl Area {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Lies {
     At(Area),
-    #[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+    #[cfg_attr(
+        target_os = "android",
+        expect(
+            dead_code,
+            reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+        )
+    )]
     /// Out of sight for now: a minimized window.
     Hidden,
     /// No more: a closed window, an unplugged monitor, or nowhere to lie.
@@ -150,7 +161,10 @@ mod tests {
         assert_eq!(stand_in.of(&source(SourceKind::Screen)), Lies::At(area));
         assert_eq!(stand_in.of(&source(SourceKind::Window)), Lies::At(area));
         assert_eq!(stand_in.of(&source(SourceKind::Device)), Lies::Gone);
-        assert_eq!(StandIn::at(None).of(&source(SourceKind::Screen)), Lies::Gone);
+        assert_eq!(
+            StandIn::at(None).of(&source(SourceKind::Screen)),
+            Lies::Gone
+        );
         stand_in.set(Lies::Hidden);
         assert_eq!(stand_in.of(&source(SourceKind::Window)), Lies::Hidden);
     }

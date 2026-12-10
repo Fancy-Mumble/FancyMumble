@@ -162,19 +162,27 @@ mod tests {
         let comment = r##"<!--FANCY:{"v":1,"status":"Around","banner":{"image":"data:x","color":"#111"}}-->Hello"##;
         let profile: Value = serde_json::from_str(&patched(
             comment,
-            &change(&json!({ "status": null, "pronouns": "they/them", "banner": { "color": "#222" } })),
+            &change(
+                &json!({ "status": null, "pronouns": "they/them", "banner": { "color": "#222" } }),
+            ),
         ))
         .expect("JSON");
         assert_eq!(profile["status"], Value::Null);
         assert_eq!(profile["pronouns"], "they/them");
         assert_eq!(profile["banner"]["color"], "#222");
-        assert_eq!(profile["banner"]["image"], "data:x", "the rest of the banner stays");
+        assert_eq!(
+            profile["banner"]["image"], "data:x",
+            "the rest of the banner stays"
+        );
         assert_eq!(profile["v"], 1);
     }
 
     #[test]
     fn a_comment_without_a_profile_is_given_one_and_keeps_its_words() {
-        let made = patched("Just words", &change(&json!({ "contact": "me@example.org" })));
+        let made = patched(
+            "Just words",
+            &change(&json!({ "contact": "me@example.org" })),
+        );
         let rewritten = rewritten("Just words", &made);
         assert!(rewritten.ends_with("-->Just words"), "{rewritten}");
         let back = crate::profile::Profile::of(&rewritten).expect("read back");

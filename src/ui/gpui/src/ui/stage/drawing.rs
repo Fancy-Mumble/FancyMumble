@@ -116,7 +116,14 @@ fn paint_stroke(drawn: &Drawn, laid: Rect, origin: Point<Pixels>, window: &mut W
             point(centre.x - radius, centre.y - radius),
             gpui::size(radius * 2.0, radius * 2.0),
         );
-        window.paint_quad(quad(dot, radius, ink, px(0.0), ink, gpui::BorderStyle::Solid));
+        window.paint_quad(quad(
+            dot,
+            radius,
+            ink,
+            px(0.0),
+            ink,
+            gpui::BorderStyle::Solid,
+        ));
     }
 }
 
@@ -150,7 +157,12 @@ pub(super) fn pad(cx: &mut Context<Shell>) -> impl IntoElement {
 }
 
 /// The tools: the colours, the width and the way to clear.
-pub(super) fn tools(shell: &Shell, sharer: bool, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement {
+pub(super) fn tools(
+    shell: &Shell,
+    sharer: bool,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
     let pen = &shell.stage.pen;
     let swatches = COLOURS.iter().enumerate().map(|(at, argb)| {
         let taken = at == pen.colour;
@@ -164,7 +176,11 @@ pub(super) fn tools(shell: &Shell, sharer: bool, theme: &Theme, cx: &mut Context
                 .rounded_full()
                 .bg(ink)
                 .border_2()
-                .border_color(if taken { gpui::white() } else { gpui::transparent_black() })
+                .border_color(if taken {
+                    gpui::white()
+                } else {
+                    gpui::transparent_black()
+                })
                 .cursor_pointer()
                 .on_click(cx.listener(move |shell, _, _, cx| {
                     shell.stage.pen.colour = at;
@@ -196,19 +212,21 @@ pub(super) fn tools(shell: &Shell, sharer: bool, theme: &Theme, cx: &mut Context
         .occlude()
         .children(swatches)
         .child(
-            div().w(px(60.0)).child(Slider::new("draw-width", along).on_change(cx.listener(
-                move |shell, at: &f32, _, cx| {
-                    let span = (most - least) as f32;
-                    #[expect(
-                        clippy::cast_possible_truncation,
-                        clippy::cast_sign_loss,
-                        reason = "a width from 2 to 16"
-                    )]
-                    let width = least + (at * span).round() as u32;
-                    shell.stage.pen.width = width;
-                    cx.notify();
-                },
-            ))),
+            div()
+                .w(px(60.0))
+                .child(Slider::new("draw-width", along).on_change(cx.listener(
+                    move |shell, at: &f32, _, cx| {
+                        let span = (most - least) as f32;
+                        #[expect(
+                            clippy::cast_possible_truncation,
+                            clippy::cast_sign_loss,
+                            reason = "a width from 2 to 16"
+                        )]
+                        let width = least + (at * span).round() as u32;
+                        shell.stage.pen.width = width;
+                        cx.notify();
+                    },
+                ))),
         )
         .child(
             IconButton::new("draw-clear", "trash-2")
@@ -233,7 +251,10 @@ impl Shell {
     fn on_picture(&self, at: Point<Pixels>, clamped: bool) -> Option<((f32, f32), f32)> {
         let screen = self.large_track()?.screen.borrow();
         let (laid, room) = (screen.laid?, screen.room?);
-        let inside = (f32::from(at.x - room.origin.x), f32::from(at.y - room.origin.y));
+        let inside = (
+            f32::from(at.x - room.origin.x),
+            f32::from(at.y - room.origin.y),
+        );
         let fraction = if clamped {
             Some(laid.clamped(inside))
         } else {
@@ -252,11 +273,19 @@ impl Shell {
             return;
         };
         let pen = &mut self.stage.pen;
-        pen.down = Some(Pen::down(channel, COLOURS[pen.colour], pen.width, height, fraction));
+        pen.down = Some(Pen::down(
+            channel,
+            COLOURS[pen.colour],
+            pen.width,
+            height,
+            fraction,
+        ));
         cx.spawn(async move |shell, cx| {
             loop {
                 cx.background_executor().timer(SEND_EVERY).await;
-                let going = shell.update(cx, |shell, _| shell.send_pen()).unwrap_or(false);
+                let going = shell
+                    .update(cx, |shell, _| shell.send_pen())
+                    .unwrap_or(false);
                 if !going {
                     break;
                 }
@@ -296,14 +325,18 @@ impl Shell {
     }
 
     pub(super) fn pen_up(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
-        let (Some(mut pen), Some(own)) = (self.stage.pen.down.take(), self.snapshot.own_session) else {
+        let (Some(mut pen), Some(own)) = (self.stage.pen.down.take(), self.snapshot.own_session)
+        else {
             return;
         };
         if let Some((fraction, _)) = self.on_picture(at, true) {
             pen.to(fraction);
         }
         // Kept here whole; the rest of it goes out as the stroke's end.
-        self.stage.shares.strokes.take(pen.whole(own), false, std::time::Instant::now());
+        self.stage
+            .shares
+            .strokes
+            .take(pen.whole(own), false, std::time::Instant::now());
         self.stage.media().stroke(pen.up(own));
         cx.notify();
     }
@@ -311,11 +344,15 @@ impl Shell {
     /// Clear one's own drawings in the channel, or everybody's for the
     /// sharer.
     fn clear_drawings(&mut self, everybody: bool, cx: &mut Context<Self>) {
-        let (Some(own), Some(channel)) = (self.snapshot.own_session, self.snapshot.current_channel) else {
+        let (Some(own), Some(channel)) = (self.snapshot.own_session, self.snapshot.current_channel)
+        else {
             return;
         };
         let packet = stroke::clearing(own, channel, everybody);
-        self.stage.shares.strokes.take(packet.clone(), everybody, std::time::Instant::now());
+        self.stage
+            .shares
+            .strokes
+            .take(packet.clone(), everybody, std::time::Instant::now());
         self.stage.media().stroke(packet);
         cx.notify();
     }

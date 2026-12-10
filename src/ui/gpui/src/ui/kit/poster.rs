@@ -81,7 +81,7 @@ kept_paint!(
 
 /// `paint`, filling its relative parent.
 pub(crate) fn layer(paint: &Arc<Paint>) -> impl IntoElement + use<> {
-    super::backdrop::backdrop(paint, gpui::transparent_black(), px(0.0), None)
+    super::backdrop::backdrop(paint, gpui::transparent_black(), px(0.0))
 }
 
 /// A hue for a source, from its name: stable for a source, distinct
@@ -390,7 +390,8 @@ pub(crate) fn outside(cut: Option<Cut>, behind: Hsla) -> impl IntoElement {
                     gpui::size(size, size),
                 );
                 let image = corner_picture(behind, window.scale_factor());
-                let _ = window.paint_image(corner, corner, gpui::Corners::default(), image, 0, false);
+                let _ =
+                    window.paint_image(corner, corner, gpui::Corners::default(), image, 0, false);
             }
         },
     )
@@ -417,7 +418,9 @@ fn corner_picture(color: Hsla, scale: f32) -> Arc<gpui::RenderImage> {
         u32::from_be_bytes([rgba.r, rgba.g, rgba.b, rgba.a].map(|c| (c * 255.0).round() as u8)),
         (scale * 100.0).round() as u32,
     );
-    let mut drawn = DRAWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut drawn = DRAWN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some((_, image)) = drawn.iter().find(|(at, _)| *at == key) {
         return Arc::clone(image);
     }
@@ -537,7 +540,9 @@ mod tests {
             .expect("a polygon");
         let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(460.0), px(240.0)));
         assert!(complement(&cut.points(bounds), bounds).is_some());
-        let whole: Cut = "polygon(0 0,100% 0,100% 100%,0 100%)".parse().expect("a box");
+        let whole: Cut = "polygon(0 0,100% 0,100% 100%,0 100%)"
+            .parse()
+            .expect("a box");
         assert!(complement(&whole.points(bounds), bounds).is_none());
     }
 }

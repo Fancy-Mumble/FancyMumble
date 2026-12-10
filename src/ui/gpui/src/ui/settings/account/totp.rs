@@ -97,12 +97,7 @@ fn enrolling(
                 .p(px(10.0))
                 .bg(gpui::white())
                 .rounded(theme.skin.radius_lg)
-                .child(
-                    picture
-                        .element()
-                        .size(px(qr::SIDE))
-                        .rounded(px(6.0)),
-                ),
+                .child(picture.element().size(px(qr::SIDE)).rounded(px(6.0))),
         ),
         None => copy_field(
             page,
@@ -135,7 +130,9 @@ fn enrolling(
                 .child(verify),
         ))
         .children(said(page, ids::TOTP_VERIFY))
-        .when(scannable, |card| card.child(fallbacks(page, enrolment, theme, cx)));
+        .when(scannable, |card| {
+            card.child(fallbacks(page, enrolment, theme, cx))
+        });
     div()
         .child(note(if scannable {
             t!("Scan the code with your authenticator app (Google Authenticator, Microsoft Authenticator, Authy, Aegis, 1Password, …), then confirm with the 6-digit code it shows. The code is only shown once.")
@@ -147,7 +144,12 @@ fn enrolling(
 
 /// Under the code to scan: the setup link, and under that the key, each
 /// on asking.
-fn fallbacks(page: &AccountPage, enrolment: &Enrolment, theme: &Theme, cx: &mut Context<Shell>) -> Div {
+fn fallbacks(
+    page: &AccountPage,
+    enrolment: &Enrolment,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> Div {
     let line = theme.c.line;
     let around = div()
         .mt(px(14.0))
@@ -220,7 +222,9 @@ fn disclosure(
             cx.notify();
         }))
         .child(words);
-    div().flex().child(super::super::super::kit::Reachable::new(id, link))
+    div()
+        .flex()
+        .child(super::super::super::kit::Reachable::new(id, link))
 }
 
 /// A value that is there to be copied into an authenticator: shown as

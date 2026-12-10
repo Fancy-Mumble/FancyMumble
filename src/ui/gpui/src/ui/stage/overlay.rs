@@ -161,13 +161,16 @@ impl OverlayWindow {
                 let scale = window.scale_factor();
                 if self.placed != Some((area, scale)) {
                     self.placed = Some((area, scale));
-                    super::super::aside::place(window, Bounds::new(
-                        point(px(area.x as f32 / scale), px(area.y as f32 / scale)),
-                        size(
-                            px(area.width as f32 / scale),
-                            px(area.height as f32 / scale),
+                    super::super::aside::place(
+                        window,
+                        Bounds::new(
+                            point(px(area.x as f32 / scale), px(area.y as f32 / scale)),
+                            size(
+                                px(area.width as f32 / scale),
+                                px(area.height as f32 / scale),
+                            ),
                         ),
-                    ));
+                    );
                 }
                 if std::mem::take(&mut self.hidden) {
                     cx.notify();

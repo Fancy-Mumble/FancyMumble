@@ -20,14 +20,14 @@ mod walls;
 mod whispers;
 
 pub(crate) use jumps::{Someone, UserShortcut};
-pub(crate) use whispers::{ChannelMode, Roster, WhisperBinding, WhisperKind, WhisperUser};
 pub(crate) use logs::{LOG_LEVELS, LogChoices};
-pub(crate) use shortcuts::{Bindings, Bound, accelerator, gpui_keys};
-pub(crate) use told::{Enabled, WelcomeDisplay, WelcomesSeen};
 pub(crate) use look::{
-    BubbleStyle, CHAT_BG_RECENTS_MAX, ChannelViewer, ChatBackground, Backgrounds, Look,
+    Backgrounds, BubbleStyle, CHAT_BG_RECENTS_MAX, ChannelViewer, ChatBackground, Look,
     ServerSwitcher, UserMode,
 };
+pub(crate) use shortcuts::{Bindings, Bound, accelerator, gpui_keys};
+pub(crate) use told::{Enabled, WelcomeDisplay, WelcomesSeen};
+pub(crate) use whispers::{ChannelMode, Roster, WhisperBinding, WhisperKind, WhisperUser};
 
 /// One saved identity, as it is written to disk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -226,7 +226,6 @@ pub(crate) struct Settings {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub whisper_targets: Vec<WhisperBinding>,
 }
-
 
 /// Whether `value` is its type's default: left out of the file.
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
@@ -440,6 +439,34 @@ impl Store {
         write(&self.dir, "servers.json", &stored)
     }
 
+    /// The password remembered for the saved server `id`, if one is.
+    pub(crate) fn password(&self, id: &str) -> Option<String> {
+        read::<Passwords>(&self.dir.join(PASSWORDS))
+            .and_then(|kept| kept.passwords.get(id).cloned())
+            .filter(|password| !password.is_empty())
+    }
+
+    /// Remember `password` for the saved server `id`, or forget the one
+    /// remembered for it.
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be written.
+    pub(crate) fn save_password(&self, id: &str, password: Option<&str>) -> std::io::Result<()> {
+        let mut kept: Passwords = read(&self.dir.join(PASSWORDS)).unwrap_or_default();
+        let changed = match password.filter(|password| !password.is_empty()) {
+            Some(password) => {
+                kept.passwords.insert(id.to_owned(), password.to_owned())
+                    != Some(password.to_owned())
+            }
+            None => kept.passwords.remove(id).is_some(),
+        };
+        if !changed {
+            return Ok(());
+        }
+        write(&self.dir, PASSWORDS, &kept)
+    }
+
     /// The settings; the defaults if the file is missing or unreadable.
     pub(crate) fn settings(&self) -> Settings {
         read(&self.dir.join("view.json")).unwrap_or_default()
@@ -458,6 +485,17 @@ impl Store {
     pub(crate) fn liveries(&self) -> crate::livery::Shelf {
         crate::livery::Shelf::new(self.dir.join("liveries"))
     }
+}
+
+/// The passwords remembered for saved servers, apart from the servers: the
+/// web client's `passwords.json`, in the same shape.
+const PASSWORDS: &str = "passwords.json";
+
+/// What `passwords.json` holds: each saved server's id, to its password.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Passwords {
+    #[serde(default)]
+    passwords: std::collections::BTreeMap<String, String>,
 }
 
 /// The file the picture behind a conversation was kept in before there
@@ -500,6 +538,30 @@ mod tests {
             certificate: certificate.map(|label| label.to_owned().into()),
             favorite: true,
         }
+    }
+
+    #[test]
+    fn a_remembered_password_comes_back_and_goes_when_forgotten() {
+        let dir = scratch("passwords");
+        let store = Store::new(&dir);
+        assert_eq!(store.password("a"), None);
+        store.save_password("a", Some("sesame")).expect("written");
+        store.save_password("b", Some("other")).expect("written");
+        assert_eq!(store.password("a").as_deref(), Some("sesame"));
+        // The web client's shape, so either reads the other's.
+        let text = std::fs::read_to_string(dir.join("passwords.json")).expect("a file");
+        let json: serde_json::Value = serde_json::from_str(&text).expect("json");
+        assert_eq!(json["passwords"]["a"], "sesame");
+        store.save_password("a", None).expect("written");
+        assert_eq!(store.password("a"), None);
+        assert_eq!(
+            store.password("b").as_deref(),
+            Some("other"),
+            "only that one"
+        );
+        store.save_password("b", Some("")).expect("written");
+        assert_eq!(store.password("b"), None, "an empty one is none");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

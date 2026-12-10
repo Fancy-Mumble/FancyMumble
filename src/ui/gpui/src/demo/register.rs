@@ -121,12 +121,10 @@ mod tests {
     #[test]
     fn what_was_renamed_or_taken_away_shows_in_the_register() {
         let mut register = Register::default();
-        register.apply(
-            &Action::RenameRegistered {
-                id: 1,
-                name: "Ada".to_owned(),
-            },
-        );
+        register.apply(&Action::RenameRegistered {
+            id: 1,
+            name: "Ada".to_owned(),
+        });
         register.apply(&Action::Unregister { id: 2 });
         let after = register.over(vec![account(1, "A"), account(2, "B"), account(3, "C")]);
         let names: Vec<_> = after

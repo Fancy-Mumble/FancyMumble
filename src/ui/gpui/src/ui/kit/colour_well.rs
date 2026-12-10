@@ -69,7 +69,12 @@ pub(crate) fn hex(colour: Hsla) -> String {
         let byte = (channel.clamp(0.0, 1.0) * 255.0).round() as u8;
         byte
     };
-    format!("#{:02x}{:02x}{:02x}", byte(rgba.r), byte(rgba.g), byte(rgba.b))
+    format!(
+        "#{:02x}{:02x}{:02x}",
+        byte(rgba.r),
+        byte(rgba.g),
+        byte(rgba.b)
+    )
 }
 
 impl ColourWell {

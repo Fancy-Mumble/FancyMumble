@@ -272,7 +272,11 @@ pub(crate) struct ChipButton {
 
 impl ChipButton {
     /// `id` also names it for the tests.
-    pub(crate) fn new(id: &'static str, label: impl Into<SharedString>, glyph: &'static str) -> Self {
+    pub(crate) fn new(
+        id: &'static str,
+        label: impl Into<SharedString>,
+        glyph: &'static str,
+    ) -> Self {
         Self {
             id,
             label: label.into(),

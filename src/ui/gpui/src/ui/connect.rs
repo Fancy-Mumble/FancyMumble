@@ -114,6 +114,11 @@ impl Shell {
         };
         let password = self.secrets.password.read(cx).text().to_owned();
         let code = self.secrets.code.read(cx).text().trim().to_owned();
+        // Kept before it is tried, as the web UI keeps it: a wrong one is
+        // asked for again, and the one typed then replaces it.
+        if self.secrets.remember && !password.is_empty() {
+            self.engine.remember_password(&id, Some(password.clone()));
+        }
         self.engine
             .connect_with_code(&id, Some(password), Some(code));
         // A code is good for one try. The password stays until the server
@@ -172,8 +177,9 @@ pub(super) fn server_column(
                 .child(shell.server_search.clone()),
         )
         .children(shell.chrome.carry.map(|carry| carry_card(carry, theme, cx)))
-        .child(
-            crate::ui::kit::ScrollArea::div("servers", div()
+        .child(crate::ui::kit::ScrollArea::div(
+            "servers",
+            div()
                 .id("servers")
                 .mt(px(8.0))
                 .flex_1()
@@ -205,8 +211,8 @@ pub(super) fn server_column(
                         }))
                         .child(icon("plus", 14.0, theme.c.dim))
                         .child("Add a server"),
-                )),
-        )
+                ),
+        ))
         .child(
             div()
                 .flex_none()
@@ -251,10 +257,7 @@ fn column_head(theme: &Theme, cx: &mut Context<Shell>) -> [AnyElement; 3] {
             .text_size(px(13.0))
             .font_weight(EMPHASIS)
             .text_color(theme.c.muted)
-            .on_click(cx.listener(|shell, _, _, cx| {
-                shell.panels.friends.open = true;
-                cx.notify();
-            }))
+            .on_click(cx.listener(|shell, _, _, cx| shell.show_friends(cx)))
             .child(icon("users", 16.0, theme.c.muted))
             .child(div().mt(px(2.0)).child(label("Friends", theme)))
             .into_any_element(),
@@ -442,75 +445,73 @@ pub(super) fn landing(
         .map(|identity| identity.id.clone());
     // The page scrolls: a server with many identities, or a low window,
     // puts the way onto it below the window's edge.
-    crate::ui::kit::ScrollArea::div("landing", div()
-        .id("landing")
-        .flex_1()
-        .min_w_0()
-        .h_full()
-        .relative()
-        .flex()
-        .flex_col()
-        .items_center()
-        .overflow_y_scroll()
-        .pb(px(28.0))
-        .child(banner(&server, &name, livery, theme))
-        .child(presented(&server, &name, livery, ping.as_ref(), theme, cx))
-        .child(
-            div()
-                .mt(px(20.0))
-                .w(px(556.0))
-                .max_w_full()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .mt(px(-1.0))
-                                .text_size(px(10.5))
-                                .line_height(px(14.7))
-                                .font_weight(EMPHASIS)
-                                .text_color(theme.c.dim)
-                                .child("JOIN AS"),
-                        )
-                        .child(link("new-identity", "+ New identity", theme).on_click(
-                            cx.listener(move |shell, _, window, cx| {
-                                shell.open_editor(None, Some(&address), window, cx);
-                            }),
-                        )),
-                )
-                .child(div().mt(px(8.0)).flex().flex_col().gap(px(7.0)).children(
-                    server.identities.iter().map(|identity| {
-                        let chosen = chosen.as_ref() == Some(&identity.id);
-                        // What the server wants typed is asked for where the
-                        // identity it is wanted of stands.
-                        let asked = chosen
-                            .then(|| shell.secrets.fields(shell.notice.clone(), theme))
-                            .flatten();
-                        identity_row(identity, chosen, asked, theme, cx)
-                    }),
-                ))
-                .child(connect_row(shell, theme, cx))
-                // Said under the way in, unless it is said beside the field
-                // it is about.
-                .when_some(
-                    shell.notice.clone().filter(|_| !shell.secrets.asks()),
-                    |form, notice| {
-                    form.child(
+    crate::ui::kit::ScrollArea::div(
+        "landing",
+        div()
+            .id("landing")
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .relative()
+            .flex()
+            .flex_col()
+            .items_center()
+            .overflow_y_scroll()
+            .pb(px(28.0))
+            .child(banner(&server, &name, livery, theme))
+            .child(presented(&server, &name, livery, ping.as_ref(), theme, cx))
+            .child(
+                div()
+                    .mt(px(20.0))
+                    .w(px(556.0))
+                    .max_w_full()
+                    .flex()
+                    .flex_col()
+                    .child(
                         div()
-                            .mt(px(8.0))
-                            .text_size(px(12.5))
-                            .text_color(theme.c.bad)
-                            .child(notice),
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .mt(px(-1.0))
+                                    .text_size(px(10.5))
+                                    .line_height(px(14.7))
+                                    .font_weight(EMPHASIS)
+                                    .text_color(theme.c.dim)
+                                    .child("JOIN AS"),
+                            )
+                            .child(link("new-identity", "+ New identity", theme).on_click(
+                                cx.listener(move |shell, _, window, cx| {
+                                    shell.open_editor(None, Some(&address), window, cx);
+                                }),
+                            )),
                     )
-                    },
-                ),
-        )
-        .child(address_pill(&server, status)))
-        .into_any_element()
+                    .child(div().mt(px(8.0)).flex().flex_col().gap(px(7.0)).children(
+                        server.identities.iter().map(|identity| {
+                            let chosen = chosen.as_ref() == Some(&identity.id);
+                            identity_row(identity, chosen, theme, cx)
+                        }),
+                    ))
+                    .child(connect_row(shell, theme, cx))
+                    // Said under the way in, unless it is said beside the field
+                    // it is about.
+                    .when_some(
+                        shell.notice.clone().filter(|_| !shell.secrets.asks()),
+                        |form, notice| {
+                            form.child(
+                                div()
+                                    .mt(px(8.0))
+                                    .text_size(px(12.5))
+                                    .text_color(theme.c.bad)
+                                    .child(notice),
+                            )
+                        },
+                    ),
+            )
+            .child(address_pill(&server, status)),
+    )
+    .into_any_element()
 }
 
 /// Who the server is, under its banner: its tile across the banner's lower
@@ -679,7 +680,9 @@ fn banner(
         ))
         .overflow_hidden()
         .children(picture)
-        .when(height == BANNER, |banner| banner.child(faint_name(name, theme)))
+        .when(height == BANNER, |banner| {
+            banner.child(faint_name(name, theme))
+        })
         // The lower three fifths fade into the window.
         .child(
             div()
@@ -749,13 +752,11 @@ fn facts(
 fn identity_row(
     identity: &SavedServer,
     chosen: bool,
-    asked: Option<AnyElement>,
     theme: &Theme,
     cx: &mut Context<Shell>,
 ) -> impl IntoElement + use<> {
     let id = identity.id.clone();
     let tag = identity.id.clone();
-    let wanted_of = identity.id.clone();
     choice_card(chosen, theme.c.line, theme)
         .id(identity.id.clone())
         .debug_selector(move || format!("identity-{tag}"))
@@ -774,17 +775,6 @@ fn identity_row(
             cx.notify();
         }))
         .child(identity_line(identity, chosen, theme, cx))
-        .when_some(asked, |card, asked| {
-            card.child(
-                div()
-                    .id(SharedString::from(format!("wanted-of-{wanted_of}")))
-                    // Typing here is not choosing the identity again, and a
-                    // double click in a field selects a word.
-                    .on_click(|_, _, cx| cx.stop_propagation())
-                    .cursor_default()
-                    .child(asked),
-            )
-        })
 }
 
 /// The line of an identity's card: who it is, and the ways to edit and
@@ -879,6 +869,12 @@ pub(super) struct Secrets {
     pub code: Entity<TextInput>,
     wants_password: bool,
     wants_code: bool,
+    /// The dialog has just been raised, or raised again: its field takes
+    /// the keyboard when the window is next drawn.
+    focus_due: bool,
+    /// Keep the password typed for this saved identity, as the web UI's
+    /// "Remember for this saved server".
+    pub remember: bool,
 }
 
 impl Secrets {
@@ -896,6 +892,8 @@ impl Secrets {
             code,
             wants_password: false,
             wants_code: false,
+            focus_due: false,
+            remember: false,
         }
     }
 
@@ -915,7 +913,22 @@ impl Secrets {
             // The password got this far: it is kept for the next try.
             Wanted::Code => self.wants_code = true,
         }
+        self.focus_due = true;
         cx.notify();
+    }
+
+    /// Give the keyboard to the field the dialog asks for, once after it
+    /// is raised: the code when one is wanted, the password otherwise.
+    pub(super) fn take_focus(&mut self, window: &mut gpui::Window, cx: &mut Context<Shell>) {
+        if !std::mem::take(&mut self.focus_due) || !self.asks() {
+            return;
+        }
+        let field = if self.wants_code {
+            self.code.clone()
+        } else {
+            self.password.clone()
+        };
+        field.update(cx, |field, cx| field.focus(window, cx));
     }
 
     /// Let go of what was typed and stop asking: the user is on the server,
@@ -923,41 +936,139 @@ impl Secrets {
     pub(super) fn forget(&mut self, cx: &mut Context<Shell>) {
         self.wants_password = false;
         self.wants_code = false;
+        self.focus_due = false;
+        self.remember = false;
         self.password.update(cx, |field, _| field.clear());
         self.code.update(cx, |field, _| field.clear());
     }
+}
 
-    /// The fields for what is asked for, with what the server said under
-    /// them; `None` when nothing is.
-    fn fields(&self, said: Option<SharedString>, theme: &Theme) -> Option<AnyElement> {
-        if !self.asks() {
-            return None;
-        }
-        Some(
-            div()
-                .px(px(12.0))
-                .pb(px(12.0))
-                .flex()
-                .flex_col()
-                .gap(px(6.0))
-                .when(self.wants_password, |fields| {
-                    fields.child(secret_field(self.password.clone(), theme))
-                })
-                .when(self.wants_code, |fields| {
-                    fields.child(secret_field(self.code.clone(), theme))
-                })
-                .when_some(said, |fields, said| {
-                    fields.child(
-                        div()
-                            .debug_selector(|| "refusal".to_owned())
-                            .text_size(px(12.0))
-                            .text_color(theme.c.bad)
-                            .child(said),
-                    )
-                })
-                .into_any_element(),
-        )
+/// The web UI's connection challenge: what the server turned the user away
+/// for want of - a password, the code of a second factor - asked for in a
+/// dialog over the page, with what the server said and the ways out. `None`
+/// while nothing is asked for.
+pub(super) fn challenge(
+    shell: &Shell,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> Option<AnyElement> {
+    let secrets = &shell.secrets;
+    if !secrets.asks() {
+        return None;
     }
+    let identity = shell.selected_identity()?;
+    let target = format!("{}:{}", identity.host, identity.port);
+    let title = if secrets.wants_code {
+        "Two-factor authentication"
+    } else {
+        "Server password required"
+    };
+    let typed = if secrets.wants_code {
+        secrets.code.read(cx).text().trim().len() == 6
+    } else {
+        !secrets.password.read(cx).text().is_empty()
+    };
+    Some(
+        super::kit::Dialog::new("challenge")
+            .w(px(400.0))
+            .max_w_full()
+            .gap(px(14.0))
+            .p(px(22.0))
+            .on_dismiss(cx.listener(|shell, _, _, cx| {
+                shell.secrets.forget(cx);
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .text_size(px(10.5))
+                            .font_weight(EMPHASIS)
+                            .text_color(theme.c.dim)
+                            .child("SECURE CONNECTION"),
+                    )
+                    .child(div().text_size(px(15.0)).font_weight(EMPHASIS).child(title)),
+            )
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(theme.c.muted)
+                    .child(format!("Connect as {} to {target}.", identity.username)),
+            )
+            .when_some(shell.notice.clone(), |dialog, said| {
+                dialog.child(
+                    div()
+                        .debug_selector(|| "refusal".to_owned())
+                        .px(px(12.0))
+                        .py(px(8.0))
+                        .rounded(theme.skin.radius_md)
+                        .bg(theme.c.bad.opacity(0.12))
+                        .border_1()
+                        .border_color(theme.c.bad.opacity(0.35))
+                        .text_size(px(12.5))
+                        .text_color(theme.c.bad)
+                        .child(said),
+                )
+            })
+            .when(secrets.wants_password, |dialog| {
+                dialog.child(secret_field(secrets.password.clone(), theme))
+            })
+            .when(secrets.wants_code, |dialog| {
+                dialog.child(secret_field(secrets.code.clone(), theme))
+            })
+            // Offered on the password prompt only, as the web UI offers it.
+            .when(secrets.wants_password && !secrets.wants_code, |dialog| {
+                dialog.child(remember_row(secrets.remember, cx))
+            })
+            .child(challenge_buttons(typed, cx))
+            .into_any_element(),
+    )
+}
+
+/// Whether the password typed is kept for the saved server.
+fn remember_row(remember: bool, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
+    div()
+        .id("challenge-remember")
+        .debug_selector(|| "challenge-remember".to_owned())
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .cursor_pointer()
+        .text_size(px(12.0))
+        .on_click(cx.listener(|shell, _, _, cx| {
+            shell.secrets.remember = !shell.secrets.remember;
+            cx.notify();
+        }))
+        .child(super::kit::TickBox::new(remember))
+        .child("Remember for this saved server")
+}
+
+/// The challenge's ways out: give up, or connect once something is typed.
+fn challenge_buttons(typed: bool, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
+    div()
+        .mt(px(4.0))
+        .flex()
+        .items_center()
+        .justify_end()
+        .gap(px(8.0))
+        .child(
+            Button::new("challenge-cancel", "Cancel")
+                .selector("challenge-cancel")
+                .on_click(cx.listener(|shell, _, _, cx| {
+                    shell.secrets.forget(cx);
+                    cx.notify();
+                })),
+        )
+        .child(
+            Button::new("challenge-submit", "Connect securely")
+                .selector("challenge-submit")
+                .emphasis(Emphasis::Contained)
+                .disabled(!typed)
+                .on_click(cx.listener(|shell, _, _, cx| shell.connect_selected(cx))),
+        )
 }
 
 /// A text link: "+ Add", "+ New identity".

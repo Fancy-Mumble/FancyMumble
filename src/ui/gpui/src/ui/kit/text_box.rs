@@ -2,8 +2,8 @@
 //! small `TextField`, on the input's ground inside the stronger hairline.
 
 use gpui::{
-    App, Entity, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, prelude::*,
-    px,
+    App, Entity, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div,
+    prelude::*, px,
 };
 
 use crate::theme::ActiveTheme;

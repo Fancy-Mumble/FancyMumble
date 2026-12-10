@@ -27,16 +27,16 @@ use gpui::{AppContext as _, Context, SharedString, Task, Window};
 
 pub(super) use badge::LiveBadge;
 #[cfg(test)]
+pub(super) use overlay::FOLLOW_EVERY;
+#[cfg(test)]
 pub(super) use screen::textures_for_tests;
 pub(super) use view::{overlays, render};
-#[cfg(test)]
-pub(super) use overlay::FOLLOW_EVERY;
 
 use super::Shell;
 use crate::engine::{ChannelId, Connection, Session};
+use crate::share::audio::{Ear, Loudness};
 use crate::share::shares::{Change, Own, Shares, Whose};
 use crate::share::tracks::Content;
-use crate::share::audio::{Ear, Loudness};
 use crate::share::{
     Broadcast, Feed, FrameSlot, Heard, Media, Settings, SignalKind, Source, SourceKind, Standing,
     Start, Tracks, Uplink, Wake, Wanted, Watch, WatchTrack,
@@ -218,7 +218,11 @@ impl Stage {
     /// Whether this window draws a watched feed: one that is not in a
     /// window of its own.
     fn feeds_drawn_here(&self) -> bool {
-        self.feeds.values().map(|watched| watched.tracks.len()).sum::<usize>() > usize::from(self.popped.is_some())
+        self.feeds
+            .values()
+            .map(|watched| watched.tracks.len())
+            .sum::<usize>()
+            > usize::from(self.popped.is_some())
     }
 
     /// Whether the local user is sharing from here.
@@ -229,7 +233,9 @@ impl Stage {
 
 /// Run `work` off the window's thread and forget it.
 fn off_the_window(cx: &mut Context<Shell>, work: impl FnOnce() + Send + 'static) {
-    cx.background_executor().spawn(async move { work() }).detach();
+    cx.background_executor()
+        .spawn(async move { work() })
+        .detach();
 }
 
 impl Shell {
@@ -264,8 +270,14 @@ impl Shell {
                 Change::Nothing => {}
             },
             Heard::Stroke(stroke) => {
-                let sharing = self.stage.shares.is_live(stroke.sender, self.snapshot.own_session);
-                self.stage.shares.strokes.take(stroke, sharing, Instant::now());
+                let sharing = self
+                    .stage
+                    .shares
+                    .is_live(stroke.sender, self.snapshot.own_session);
+                self.stage
+                    .shares
+                    .strokes
+                    .take(stroke, sharing, Instant::now());
             }
             Heard::Broadcast(standing) => self.own_share_stands(standing, cx),
             Heard::Watch { session, standing } => self.watched_stands(session, standing, cx),
@@ -281,7 +293,12 @@ impl Shell {
                 self.unwatch(session, cx);
             }
         }
-        let here: HashSet<Session> = self.snapshot.users.iter().map(|user| user.session).collect();
+        let here: HashSet<Session> = self
+            .snapshot
+            .users
+            .iter()
+            .map(|user| user.session)
+            .collect();
         for gone in self.stage.shares.gone(|session| here.contains(&session)) {
             self.unwatch(gone, cx);
         }
@@ -295,7 +312,8 @@ impl Shell {
     /// Say one's own share again if somebody new is in its channel, its
     /// sharer moved, or it was said long enough ago.
     fn announce_if_due(&mut self) {
-        let (Some(channel), Some(own)) = (self.snapshot.current_channel, self.snapshot.own_session) else {
+        let (Some(channel), Some(own)) = (self.snapshot.current_channel, self.snapshot.own_session)
+        else {
             return;
         };
         let members: Vec<Session> = self
@@ -305,7 +323,11 @@ impl Shell {
             .filter(|user| user.channel == channel && user.session != own)
             .map(|user| user.session)
             .collect();
-        if !self.stage.shares.announce_due(channel, members, Instant::now()) {
+        if !self
+            .stage
+            .shares
+            .announce_due(channel, members, Instant::now())
+        {
             return;
         }
         if let Some(own) = self.stage.shares.own() {
@@ -326,7 +348,9 @@ impl Shell {
                 .iter()
                 .any(|user| user.session == session && user.channel == channel)
         };
-        self.stage.shares.shown(self.snapshot.own_session, in_channel)
+        self.stage
+            .shares
+            .shown(self.snapshot.own_session, in_channel)
     }
 
     /// Watch every share the stage shows, and nothing else.
@@ -334,7 +358,10 @@ impl Shell {
         let shown = self.shown_shares();
         let wanted: HashSet<Session> = shown.iter().map(|each| each.session).collect();
         let watched: Vec<Session> = self.stage.feeds.keys().copied().collect();
-        for session in watched.into_iter().filter(|session| !wanted.contains(session)) {
+        for session in watched
+            .into_iter()
+            .filter(|session| !wanted.contains(session))
+        {
             self.unwatch(session, cx);
         }
         for each in shown {
@@ -353,7 +380,10 @@ impl Shell {
         let mut shown = vec![Track::new(main)];
         // A camera beside a screen is a feed of its own on the stage.
         if tracks.content(main) == Some(Content::Screen)
-            && let Some(camera) = tracks.tracks.iter().find(|track| track.content == Content::Camera)
+            && let Some(camera) = tracks
+                .tracks
+                .iter()
+                .find(|track| track.content == Content::Camera)
         {
             shown.push(Track::new(&camera.mid));
         }
@@ -383,7 +413,9 @@ impl Shell {
         };
         let _ = stage.feeds.insert(session, watched);
         let media = Arc::clone(&stage.media);
-        let made = cx.background_executor().spawn(async move { media.watch(watch) });
+        let made = cx
+            .background_executor()
+            .spawn(async move { media.watch(watch) });
         cx.spawn(async move |shell, cx| {
             let made = made.await;
             let _ = shell.update(cx, |shell, cx| shell.feed_made(session, round, made, cx));
@@ -420,7 +452,11 @@ impl Shell {
     /// Stop watching `session`'s share.
     fn unwatch(&mut self, session: Session, cx: &mut Context<Self>) {
         // Its window goes with it.
-        if self.stage.popped_feed().is_some_and(|(popped, _)| popped == session) {
+        if self
+            .stage
+            .popped_feed()
+            .is_some_and(|(popped, _)| popped == session)
+        {
             self.bring_back(cx);
         }
         let Some(watched) = self.stage.feeds.remove(&session) else {
@@ -473,7 +509,11 @@ impl Shell {
         cx.spawn(async move |shell, cx| {
             cx.background_executor().timer(AGAIN_AFTER).await;
             let _ = shell.update(cx, |shell, cx| {
-                let still = shell.stage.feeds.get(&session).is_some_and(|w| w.round == round);
+                let still = shell
+                    .stage
+                    .feeds
+                    .get(&session)
+                    .is_some_and(|w| w.round == round);
                 if still {
                     shell.unwatch(session, cx);
                     shell.watch_shares(cx);
@@ -495,7 +535,12 @@ impl Shell {
         let asked: Vec<Session> = if self.stage.stats_open {
             shown.iter().map(|each| each.session).collect()
         } else {
-            self.stage.shares.focused(&shown).map(|each| each.session).into_iter().collect()
+            self.stage
+                .shares
+                .focused(&shown)
+                .map(|each| each.session)
+                .into_iter()
+                .collect()
         };
         for session in asked {
             self.ask_stats(session, cx);
@@ -506,7 +551,12 @@ impl Shell {
     fn ask_stats(&mut self, session: Session, cx: &mut Context<Self>) {
         // The viewer's own answer blocks: it is asked on its own thread, the
         // viewer lent there and back.
-        let Some(feed) = self.stage.feeds.get_mut(&session).and_then(|w| w.feed.take()) else {
+        let Some(feed) = self
+            .stage
+            .feeds
+            .get_mut(&session)
+            .and_then(|w| w.feed.take())
+        else {
             return;
         };
         let asked = cx.background_executor().spawn(async move {
@@ -519,7 +569,10 @@ impl Shell {
                 Some(watched) if watched.feed.is_none() => {
                     watched.feed = Some(feed);
                     let before = shell.stage.stats.remove(&session).unwrap_or_default();
-                    let _ = shell.stage.stats.insert(session, before.next(stats, Instant::now()));
+                    let _ = shell
+                        .stage
+                        .stats
+                        .insert(session, before.next(stats, Instant::now()));
                     cx.notify();
                 }
                 _ => off_the_window(cx, move || feed.stop()),
@@ -541,8 +594,14 @@ impl Shell {
     pub(super) fn open_share_picker(&mut self, cx: &mut Context<Self>) {
         let why_not = if self.snapshot.connection != Connection::Connected {
             Some(t!("Connect to a server to share your screen."))
-        } else if self.stage.shares.shared_elsewhere(self.snapshot.own_session) {
-            Some(t!("You are sharing from another device. Stop that share first."))
+        } else if self
+            .stage
+            .shares
+            .shared_elsewhere(self.snapshot.own_session)
+        {
+            Some(t!(
+                "You are sharing from another device. Stop that share first."
+            ))
         } else if !self.stage.media.relays() {
             Some(t!(
                 "This server does not relay screen shares, so a share would reach nobody."
@@ -555,18 +614,32 @@ impl Shell {
             cx.notify();
             return;
         }
-        let seeded = self.stage.shares.own().map(|own| (own.sources.clone(), own.settings));
-        self.stage.picker = Some(picker::Picker::open(Arc::clone(&self.stage.media), seeded, cx));
+        let seeded = self
+            .stage
+            .shares
+            .own()
+            .map(|own| (own.sources.clone(), own.settings));
+        self.stage.picker = Some(picker::Picker::open(
+            Arc::clone(&self.stage.media),
+            seeded,
+            cx,
+        ));
         cx.notify();
     }
 
     /// Share `sources`, as `settings` say: in place of what is shared now,
     /// if something is.
-    pub(super) fn start_share(&mut self, sources: Vec<Source>, settings: Settings, cx: &mut Context<Self>) {
+    pub(super) fn start_share(
+        &mut self,
+        sources: Vec<Source>,
+        settings: Settings,
+        cx: &mut Context<Self>,
+    ) {
         self.stage.picker = None;
         // It lay over what was shared until now.
         self.overlay_off(cx);
-        let (Some(channel), Some(own)) = (self.snapshot.current_channel, self.snapshot.own_session) else {
+        let (Some(channel), Some(own)) = (self.snapshot.current_channel, self.snapshot.own_session)
+        else {
             return;
         };
         if let Some(sent) = self.stage.broadcast.take() {
@@ -612,7 +685,9 @@ impl Shell {
             self.unwatch(own, cx);
         }
         let media = Arc::clone(&self.stage.media);
-        let made = cx.background_executor().spawn(async move { media.broadcast(start) });
+        let made = cx
+            .background_executor()
+            .spawn(async move { media.broadcast(start) });
         cx.spawn(async move |shell, cx| {
             let made = made.await;
             let _ = shell.update(cx, |shell, cx| shell.share_made(made, cx));

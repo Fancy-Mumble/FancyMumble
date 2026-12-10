@@ -30,7 +30,13 @@ mod composed;
 mod minimising;
 mod page;
 mod place;
-#[cfg_attr(any(not(windows), test), expect(dead_code, reason = "the browser's arguments are for the Windows web view, which tests do not make"))]
+#[cfg_attr(
+    any(not(windows), test),
+    expect(
+        dead_code,
+        reason = "the browser's arguments are for the Windows web view, which tests do not make"
+    )
+)]
 mod settings;
 
 use std::rc::Rc;

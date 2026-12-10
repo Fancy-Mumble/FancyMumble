@@ -46,7 +46,11 @@ fn client(name: &str, certificate: &str, dir: &str) -> (RealEngine, PathBuf) {
 
 /// Another device of the account `from` is on: the same identity, carried
 /// over to an engine of its own (which is a device key of its own).
-fn second_device(from: &RealEngine, from_dir: &std::path::Path, dir: &str) -> (RealEngine, PathBuf) {
+fn second_device(
+    from: &RealEngine,
+    from_dir: &std::path::Path,
+    dir: &str,
+) -> (RealEngine, PathBuf) {
     let carried = from_dir.join(format!("carried-{dir}.json"));
     from.manage_certificate(CertificateTask::Export {
         label: "acctowner".to_owned(),
@@ -56,7 +60,10 @@ fn second_device(from: &RealEngine, from_dir: &std::path::Path, dir: &str) -> (R
     let (device, device_dir) = client("AcctOwner", "acctowner", dir);
     device.manage_certificate(CertificateTask::Import(carried));
     wait_for("the import", || {
-        device.certificates().iter().any(|label| label == "acctowner")
+        device
+            .certificates()
+            .iter()
+            .any(|label| label == "acctowner")
     });
     (device, device_dir)
 }
@@ -90,7 +97,8 @@ impl Ear {
     fn wait<T>(&mut self, what: &str, mut pick: impl FnMut(&EngineEvent) -> Option<T>) -> T {
         let mut found = None;
         wait_for(what, || {
-            self.heard.extend(std::iter::from_fn(|| self.events.try_recv().ok()));
+            self.heard
+                .extend(std::iter::from_fn(|| self.events.try_recv().ok()));
             if let Some(at) = self.heard.iter().position(|event| pick(event).is_some()) {
                 found = pick(&self.heard[at]);
                 let _ = self.heard.drain(..=at);
@@ -125,7 +133,12 @@ impl Ear {
 /// Ask `action` of the server on `engine`, proved with the password where
 /// it has one, and wait for its answer; it must be done.
 #[track_caller]
-fn done(engine: &RealEngine, ear: &mut Ear, action: AccountAction, proof: Option<&str>) -> AccountAck {
+fn done(
+    engine: &RealEngine,
+    ear: &mut Ear,
+    action: AccountAction,
+    proof: Option<&str>,
+) -> AccountAck {
     let id = action.id();
     engine.update_account(action, proof.map(str::to_owned));
     let ack = ear.ack(id);
@@ -194,12 +207,18 @@ fn live_fancy_the_account_is_changed_and_another_device_sees_it() {
     let session = owner.snapshot().own_session.expect("on");
     admin.act(Action::Register { session });
     wait_for("the account", || {
-        owner.snapshot().users.iter().any(|user| user.session == session && user.account.is_some())
+        owner
+            .snapshot()
+            .users
+            .iter()
+            .any(|user| user.session == session && user.account.is_some())
     });
     owner.disconnect();
     wait_for("off", || owner.snapshot().own_session.is_none());
     owner.connect("live", None);
-    wait_for("back", || owner.snapshot().connection == Connection::Connected);
+    wait_for("back", || {
+        owner.snapshot().connection == Connection::Connected
+    });
     wait_for("the page offered", || owner.account_offered());
     let mut ear = Ear::of(&owner);
     owner.update_account(AccountAction::Query, None);
@@ -209,10 +228,18 @@ fn live_fancy_the_account_is_changed_and_another_device_sees_it() {
 
     // A password: from now on it is asked for on connecting, and for
     // every change.
-    let _ = done(&owner, &mut ear, AccountAction::SetPassword(PASSWORD.into()), None);
+    let _ = done(
+        &owner,
+        &mut ear,
+        AccountAction::SetPassword(PASSWORD.into()),
+        None,
+    );
     assert!(ear.account(|account| account.has_password).has_password);
     let refused = {
-        owner.update_account(AccountAction::SetEmail("acct@example.org".into()), Some("wrong".into()));
+        owner.update_account(
+            AccountAction::SetEmail("acct@example.org".into()),
+            Some("wrong".into()),
+        );
         ear.ack(AccountAction::SetEmail(String::new()).id())
     };
     assert!(!refused.ok, "a wrong password proves nothing");
@@ -223,11 +250,16 @@ fn live_fancy_the_account_is_changed_and_another_device_sees_it() {
         matches!(event, EngineEvent::Wanted(Wanted::Password)).then_some(())
     });
     second.connect("live", Some(PASSWORD.into()));
-    wait_for("the second device on", || second.snapshot().connection == Connection::Connected);
+    wait_for("the second device on", || {
+        second.snapshot().connection == Connection::Connected
+    });
     second.update_account(AccountAction::Query, None);
     let seen = second_ear.account(|account| account.devices.len() >= 2);
     assert!(seen.has_password, "the second device sees the password");
-    let second_id = seen.this_device.clone().expect("the second device is named");
+    let second_id = seen
+        .this_device
+        .clone()
+        .expect("the second device is named");
 
     // The second device renamed from the first, and seen so on the second.
     let _ = done(
@@ -241,7 +273,10 @@ fn live_fancy_the_account_is_changed_and_another_device_sees_it() {
     );
     second.update_account(AccountAction::Query, None);
     let _ = second_ear.account(|account| {
-        account.devices.iter().any(|device| device.id == second_id && device.name == "Second")
+        account
+            .devices
+            .iter()
+            .any(|device| device.id == second_id && device.name == "Second")
     });
 
     // A second factor, enrolled with the code the secret gives.
@@ -250,7 +285,12 @@ fn live_fancy_the_account_is_changed_and_another_device_sees_it() {
     let uri = begun.totp_uri.unwrap_or_default();
     assert!(uri.starts_with("otpauth://totp/"), "a link to scan: {uri}");
     let first_code = code(&secret, now());
-    let _ = done(&owner, &mut ear, AccountAction::TotpVerify(first_code.clone()), Some(PASSWORD));
+    let _ = done(
+        &owner,
+        &mut ear,
+        AccountAction::TotpVerify(first_code.clone()),
+        Some(PASSWORD),
+    );
     assert!(ear.account(|account| account.totp_enabled).totp_enabled);
     // A device the account has never been on is asked for the code too.
     let (third, third_dir) = second_device(&owner, &owner_dir, "third");
@@ -261,11 +301,18 @@ fn live_fancy_the_account_is_changed_and_another_device_sees_it() {
     });
     let third_code = fresh_code(&secret, &first_code);
     third.connect_with_code("live", Some(PASSWORD.into()), Some(third_code.clone()));
-    wait_for("the third device on", || third.snapshot().connection == Connection::Connected);
+    wait_for("the third device on", || {
+        third.snapshot().connection == Connection::Connected
+    });
     third.disconnect();
 
     // The second device signed out from the first: off, and listed no more.
-    let _ = done(&owner, &mut ear, AccountAction::RemoveDevice(second_id.clone()), Some(PASSWORD));
+    let _ = done(
+        &owner,
+        &mut ear,
+        AccountAction::RemoveDevice(second_id.clone()),
+        Some(PASSWORD),
+    );
     wait_for("the second device put off", || {
         second.snapshot().connection != Connection::Connected
     });
@@ -274,9 +321,19 @@ fn live_fancy_the_account_is_changed_and_another_device_sees_it() {
 
     // Both taken off again, and the registration deleted.
     let off_code = fresh_code(&secret, &third_code);
-    let _ = done(&owner, &mut ear, AccountAction::TotpDisable(off_code), Some(PASSWORD));
+    let _ = done(
+        &owner,
+        &mut ear,
+        AccountAction::TotpDisable(off_code),
+        Some(PASSWORD),
+    );
     assert!(!ear.account(|account| !account.totp_enabled).totp_enabled);
-    let _ = done(&owner, &mut ear, AccountAction::ClearPassword, Some(PASSWORD));
+    let _ = done(
+        &owner,
+        &mut ear,
+        AccountAction::ClearPassword,
+        Some(PASSWORD),
+    );
     assert!(!ear.account(|account| !account.has_password).has_password);
     let _ = done(&owner, &mut ear, AccountAction::Unregister, None);
     let _ = ear.account(|account| !account.registered);

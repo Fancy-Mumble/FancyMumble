@@ -31,7 +31,13 @@ const RATE: u32 = 30;
 /// How much of it is encoded once and played round.
 const LOOP_FRAMES: u32 = 60;
 
-#[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+#[cfg_attr(
+    target_os = "android",
+    expect(
+        dead_code,
+        reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+    )
+)]
 /// Annex-B as the viewer (`fancy_screenshare::viewer`'s `AvccStream`)
 /// hands it over: its parameter sets as an `avcC` record when they come,
 /// then the rest length-prefixed.
@@ -64,7 +70,13 @@ pub(crate) fn as_viewer_hands_over(annexb: &[u8], keyframe: bool) -> Vec<Unit> {
     units
 }
 
-#[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+#[cfg_attr(
+    target_os = "android",
+    expect(
+        dead_code,
+        reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+    )
+)]
 /// The NAL units of an Annex-B stream.
 fn split_nals(stream: &[u8]) -> Vec<&[u8]> {
     let mut starts = Vec::new();
@@ -195,7 +207,9 @@ pub(crate) fn tone(from: usize) -> Vec<f32> {
 fn tone_packets() -> &'static [Vec<u8>] {
     static PACKETS: std::sync::OnceLock<Vec<Vec<u8>>> = std::sync::OnceLock::new();
     PACKETS.get_or_init(|| {
-        let Ok(mut encoder) = opus::Encoder::new(SOUND_RATE, opus::Channels::Stereo, opus::Application::Audio) else {
+        let Ok(mut encoder) =
+            opus::Encoder::new(SOUND_RATE, opus::Channels::Stereo, opus::Application::Audio)
+        else {
             return Vec::new();
         };
         (0..50)
@@ -207,7 +221,13 @@ fn tone_packets() -> &'static [Vec<u8>] {
 /// Play a tone into `ear` as `session`'s share's sound, 20 ms at a time
 /// until `stop`: decoded from Opus where `codec`, as the viewer decodes a
 /// real share's.
-pub(crate) fn sound(ear: &super::audio::Ear, session: u32, own: bool, stop: &Arc<AtomicBool>, codec: bool) {
+pub(crate) fn sound(
+    ear: &super::audio::Ear,
+    session: u32,
+    own: bool,
+    stop: &Arc<AtomicBool>,
+    codec: bool,
+) {
     let every = Duration::from_millis(20);
     let mut decoder = opus::Decoder::new(SOUND_RATE, opus::Channels::Stereo).ok();
     let mut pcm = vec![0f32; 5760 * 2];
@@ -217,7 +237,9 @@ pub(crate) fn sound(ear: &super::audio::Ear, session: u32, own: bool, stop: &Arc
         let packets = tone_packets();
         match decoder.as_mut().filter(|_| codec && !packets.is_empty()) {
             Some(decoder) => {
-                if let Ok(decoded) = decoder.decode_float(&packets[n % packets.len()], &mut pcm, false) {
+                if let Ok(decoded) =
+                    decoder.decode_float(&packets[n % packets.len()], &mut pcm, false)
+                {
                     ear.hear(session, own, &pcm[..decoded * 2]);
                 }
             }
@@ -244,17 +266,24 @@ mod tests {
             hearing: unheard.clone(),
             loudness: Arc::default(),
         };
-        let mut decoder = opus::Decoder::new(SOUND_RATE, opus::Channels::Stereo).expect("a decoder");
+        let mut decoder =
+            opus::Decoder::new(SOUND_RATE, opus::Channels::Stereo).expect("a decoder");
         let mut pcm = vec![0f32; 5760 * 2];
         let mut decode = |packet: &[u8]| {
-            let decoded = decoder.decode_float(packet, &mut pcm, false).expect("decodes");
+            let decoded = decoder
+                .decode_float(packet, &mut pcm, false)
+                .expect("decodes");
             pcm[..decoded * 2].to_vec()
         };
         for packet in &tone_packets()[..25] {
             ear.hear(7, false, &decode(packet));
         }
         let heard = unheard.played(7);
-        assert_eq!(heard.len(), 25 * SOUND_FRAME * 2, "every frame, nothing more");
+        assert_eq!(
+            heard.len(),
+            25 * SOUND_FRAME * 2,
+            "every frame, nothing more"
+        );
         // Past the codec's start-up, the tone as it was sent: the best
         // alignment of the two correlates nearly perfectly.
         let sent: Vec<f32> = (0..25).flat_map(|n| tone(n * SOUND_FRAME)).collect();
@@ -280,7 +309,11 @@ mod tests {
         let full = decode(packet);
         ear.hear(7, false, &full);
         let half = unheard.played(7);
-        assert!(half.iter().zip(&full).all(|(h, f)| (h - f * 0.5).abs() < 1e-6));
+        assert!(
+            half.iter()
+                .zip(&full)
+                .all(|(h, f)| (h - f * 0.5).abs() < 1e-6)
+        );
         unheard.stop(7);
         ear.hearing.set_volume(7, 0.0);
         ear.hear(7, false, &full);

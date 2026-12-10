@@ -53,7 +53,12 @@ impl OnSurface {
     /// Do `step` to the child on the surface; where the surface cannot be
     /// drawn on (there is none, or the window does not compose), as the
     /// window draws everything else.
-    fn on_surface(&mut self, window: &mut Window, cx: &mut App, step: fn(&mut AnyElement, &mut Window, &mut App)) {
+    fn on_surface(
+        &mut self,
+        window: &mut Window,
+        cx: &mut App,
+        step: fn(&mut AnyElement, &mut Window, &mut App),
+    ) {
         let child = &mut self.child;
         if window
             .with_composition_surface(self.surface, |window| step(child, window, cx))

@@ -23,7 +23,13 @@ use crate::words::t;
 const LARGE_RATE: u32 = 30;
 
 /// The feed in focus, large, with everything over it.
-pub(super) fn large(shell: &Shell, feed: &Feed, theme: &Theme, window: &Window, cx: &mut Context<Shell>) -> AnyElement {
+pub(super) fn large(
+    shell: &Shell,
+    feed: &Feed,
+    theme: &Theme,
+    window: &Window,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
     let session = feed.session();
     let camera = feed.camera;
     let Some(watched) = shell.stage.feeds.get(&session) else {
@@ -56,7 +62,12 @@ pub(super) fn large(shell: &Shell, feed: &Feed, theme: &Theme, window: &Window, 
         .when(shell.stage.stats_open, |well| {
             let frames = track.slot.counts();
             let viewport = track.wanted.size();
-            let rows = stats::rows(shell.stage.stats.get(&session), frames, viewport, shell.stage.uplink.as_ref());
+            let rows = stats::rows(
+                shell.stage.stats.get(&session),
+                frames,
+                viewport,
+                shell.stage.uplink.as_ref(),
+            );
             well.child(stats::render(rows, theme, cx))
         });
     Reachable::new("stage-large", well)
@@ -81,18 +92,29 @@ fn picture(
     let mut strokes: Vec<_> = channel
         .map(|channel| shell.stage.shares.strokes.of(channel).cloned().collect())
         .unwrap_or_default();
-    strokes.extend(shell.stage.pen.down.as_ref().map(crate::share::stroke::Pen::drawn));
+    strokes.extend(
+        shell
+            .stage
+            .pen
+            .down
+            .as_ref()
+            .map(crate::share::stroke::Pen::drawn),
+    );
     let (laid, waiting) = {
         let screen = track.screen.borrow();
         (screen.laid, !screen.has_picture())
     };
     let sharer = feed.each.whose == Whose::Mine;
     well.child(feed_video(track, fit, shell.stage.pan.offset(), LARGE_RATE))
-        .when(!strokes.is_empty(), |well| well.child(drawing::strokes(strokes, laid)))
+        .when(!strokes.is_empty(), |well| {
+            well.child(drawing::strokes(strokes, laid))
+        })
         .when(waiting, |well| well.child(waiting_words(watched)))
         .when(drawing, |well| well.child(drawing::pad(cx)))
         .when(!drawing, |well| panning(well, cx))
-        .when(drawing, |well| well.child(drawing::tools(shell, sharer, theme, cx)))
+        .when(drawing, |well| {
+            well.child(drawing::tools(shell, sharer, theme, cx))
+        })
 }
 
 /// The pointer, the wheel and the arrow keys moving round a feed shown
@@ -107,7 +129,10 @@ fn panning(well: gpui::Stateful<gpui::Div>, cx: &mut Context<Shell>) -> gpui::St
             shell.pan_dragged(event.position, cx);
         }
     }))
-    .on_mouse_up(MouseButton::Left, cx.listener(|shell, _, _, _| shell.pan_let_go()))
+    .on_mouse_up(
+        MouseButton::Left,
+        cx.listener(|shell, _, _, _| shell.pan_let_go()),
+    )
     .on_scroll(cx.listener(|shell, event: &ScrollEvent, _, cx| shell.pan_wheel(event, cx)))
     .on_key_down(cx.listener(|shell, event: &KeyDownEvent, _, cx| {
         if shell.pan_key(event, cx) {
@@ -119,14 +144,19 @@ fn panning(well: gpui::Stateful<gpui::Div>, cx: &mut Context<Shell>) -> gpui::St
 /// One track's video, wanted at `rate` frames a second, moved `pan` where
 /// it is shown pixel for pixel.
 pub(super) fn feed_video(track: &Track, fit: Fit, pan: (f32, f32), rate: u32) -> impl IntoElement {
-    div().absolute().top_0().left_0().size_full().child(screen::video(
-        std::rc::Rc::clone(&track.screen),
-        track.slot.clone(),
-        Arc::clone(&track.wanted),
-        fit,
-        pan,
-        rate,
-    ))
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .child(screen::video(
+            std::rc::Rc::clone(&track.screen),
+            track.slot.clone(),
+            Arc::clone(&track.wanted),
+            fit,
+            pan,
+            rate,
+        ))
 }
 
 /// What is said over a feed with nothing to show yet.
@@ -193,7 +223,11 @@ fn caption(shell: &Shell, feed: &Feed, track: &Track, theme: &Theme) -> impl Int
         .text_size(px(11.0))
         .text_color(hsla(0.62, 0.3, 0.93, 1.0))
         .child(live_pill(theme))
-        .child(format!("{} · {}", name_of(shell, &feed.each), kind_of(shell, feed)))
+        .child(format!(
+            "{} · {}",
+            name_of(shell, &feed.each),
+            kind_of(shell, feed)
+        ))
         .children(sent.map(|(w, h)| {
             div()
                 .text_size(px(10.0))
@@ -218,7 +252,12 @@ fn live_pill(theme: &Theme) -> impl IntoElement {
         .border_color(hsla(0.0, 0.63, 0.6, 0.4))
         .text_size(px(9.5))
         .text_color(hsla(0.0, 0.73, 0.82, 1.0))
-        .child(div().size(px(5.0)).rounded_full().bg(hsla(0.0, 0.66, 0.65, 1.0)))
+        .child(
+            div()
+                .size(px(5.0))
+                .rounded_full()
+                .bg(hsla(0.0, 0.66, 0.65, 1.0)),
+        )
         .child(t!("LIVE"))
 }
 
@@ -228,9 +267,18 @@ fn glass(button: IconButton) -> IconButton {
 }
 
 /// The controls over the foot of the feed.
-fn controls(shell: &Shell, feed: &Feed, theme: &Theme, _window: &Window, cx: &mut Context<Shell>) -> impl IntoElement {
+fn controls(
+    shell: &Shell,
+    feed: &Feed,
+    theme: &Theme,
+    _window: &Window,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement {
     let (session, camera) = (feed.session(), feed.camera);
-    let fit = Fit::ALL.iter().position(|fit| *fit == shell.stage.shares.fit).unwrap_or(0);
+    let fit = Fit::ALL
+        .iter()
+        .position(|fit| *fit == shell.stage.shares.fit)
+        .unwrap_or(0);
     let drawing = shell
         .snapshot
         .current_channel
@@ -256,21 +304,44 @@ fn controls(shell: &Shell, feed: &Feed, theme: &Theme, _window: &Window, cx: &mu
         ))
         .when(heard, |row| row.child(sound(shell, session, cx)))
         .child(div().flex_1())
-        .child(glass(IconButton::new("stage-copy", "camera"))
-            .tip(t!("Copy a screenshot of this feed"))
-            .on_click(cx.listener(|shell, _, _, cx| shell.copy_frame(cx))))
-        .child(glass(IconButton::new("stage-draw", "pencil"))
-            .variant(if drawing { Variant::Solid } else { Variant::Filled })
-            .tip(if drawing { t!("Stop drawing") } else { t!("Draw on screen") })
-            .on_click(cx.listener(|shell, _, _, cx| shell.toggle_drawing(cx))))
-        .child(glass(IconButton::new("stage-more", "ellipsis-vertical"))
-            .tip(t!("Stream options"))
-            .on_click(cx.listener(move |shell, event: &gpui::ClickEvent, _, cx| {
-                shell.open_stage_menu(session, camera, event.position(), cx);
-            })))
-        .child(glass(IconButton::new("stage-whole", if expanded { "minimize" } else { "maximize" }))
-            .tip(if expanded { t!("Exit fullscreen") } else { t!("Fullscreen") })
-            .on_click(cx.listener(|shell, _, window, cx| shell.toggle_whole_window(window, cx))))
+        .child(
+            glass(IconButton::new("stage-copy", "camera"))
+                .tip(t!("Copy a screenshot of this feed"))
+                .on_click(cx.listener(|shell, _, _, cx| shell.copy_frame(cx))),
+        )
+        .child(
+            glass(IconButton::new("stage-draw", "pencil"))
+                .variant(if drawing {
+                    Variant::Solid
+                } else {
+                    Variant::Filled
+                })
+                .tip(if drawing {
+                    t!("Stop drawing")
+                } else {
+                    t!("Draw on screen")
+                })
+                .on_click(cx.listener(|shell, _, _, cx| shell.toggle_drawing(cx))),
+        )
+        .child(
+            glass(IconButton::new("stage-more", "ellipsis-vertical"))
+                .tip(t!("Stream options"))
+                .on_click(cx.listener(move |shell, event: &gpui::ClickEvent, _, cx| {
+                    shell.open_stage_menu(session, camera, event.position(), cx);
+                })),
+        )
+        .child(
+            glass(IconButton::new(
+                "stage-whole",
+                if expanded { "minimize" } else { "maximize" },
+            ))
+            .tip(if expanded {
+                t!("Exit fullscreen")
+            } else {
+                t!("Fullscreen")
+            })
+            .on_click(cx.listener(|shell, _, window, cx| shell.toggle_whole_window(window, cx))),
+        )
         .when(feed.each.whose == Whose::Mine, |row| {
             row.child(
                 Button::new("stage-stop", t!("Stop"))
@@ -283,7 +354,11 @@ fn controls(shell: &Shell, feed: &Feed, theme: &Theme, _window: &Window, cx: &mu
 
 /// The share's sound: mute, and how loud, as the web client's viewer has
 /// them.
-fn sound(shell: &Shell, session: crate::engine::Session, cx: &mut Context<Shell>) -> impl IntoElement {
+fn sound(
+    shell: &Shell,
+    session: crate::engine::Session,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement {
     let (volume, muted) = shell.stage.loudness.of(session);
     div()
         .flex_none()
@@ -291,27 +366,39 @@ fn sound(shell: &Shell, session: crate::engine::Session, cx: &mut Context<Shell>
         .items_center()
         .gap(px(4.0))
         .child(
-            glass(IconButton::new("stage-mute", if muted { "volume-x" } else { "volume-2" }))
-                .tip(if muted { t!("Unmute") } else { t!("Mute") })
-                .on_click(cx.listener(move |shell, _, _, cx| shell.toggle_share_mute(session, cx))),
+            glass(IconButton::new(
+                "stage-mute",
+                if muted { "volume-x" } else { "volume-2" },
+            ))
+            .tip(if muted { t!("Unmute") } else { t!("Mute") })
+            .on_click(cx.listener(move |shell, _, _, cx| shell.toggle_share_mute(session, cx))),
         )
         .child(div().w(px(70.0)).child(
-            Slider::new("stage-volume", if muted { 0.0 } else { volume }).on_change(cx.listener(
-                move |shell, at: &f32, _, cx| shell.set_share_volume(session, *at, cx),
-            )),
+            Slider::new("stage-volume", if muted { 0.0 } else { volume }).on_change(
+                cx.listener(move |shell, at: &f32, _, cx| shell.set_share_volume(session, *at, cx)),
+            ),
         ))
 }
 
 impl Shell {
     /// Mute `session`'s share's sound, or unmute it.
-    pub(super) fn toggle_share_mute(&mut self, session: crate::engine::Session, cx: &mut Context<Self>) {
+    pub(super) fn toggle_share_mute(
+        &mut self,
+        session: crate::engine::Session,
+        cx: &mut Context<Self>,
+    ) {
         let gain = self.stage.loudness.toggle_mute(session);
         self.stage.hearing().set_volume(session, gain);
         cx.notify();
     }
 
     /// Play `session`'s share's sound at `volume`, 0 to 1.
-    pub(in crate::ui) fn set_share_volume(&mut self, session: crate::engine::Session, volume: f32, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn set_share_volume(
+        &mut self,
+        session: crate::engine::Session,
+        volume: f32,
+        cx: &mut Context<Self>,
+    ) {
         let gain = self.stage.loudness.set_volume(session, volume);
         self.stage.hearing().set_volume(session, gain);
         cx.notify();

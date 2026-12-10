@@ -171,9 +171,14 @@ pub(crate) fn still(file: &[u8], most: Most) -> Result<RgbaImage, Refused> {
     reader.limits(limits(READING_MOST));
     let mut decoder = reader.into_decoder().map_err(unreadable)?;
     let natural = decoder.dimensions();
-    allowed(natural, READING_MOST)?;
     // A file that does not say is one that is the right way up.
     let turned = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    if let Err(too_large) = allowed(natural, READING_MOST) {
+        // Too large to read whole: read small a row at a time instead,
+        // where it is a picture that can be.
+        drop(decoder);
+        return streamed_still(file, natural, turned, most).ok_or(too_large);
+    }
     // The room is for the picture the way up it is looked at.
     let upright = if on_its_side(turned) {
         (natural.1, natural.0)
@@ -214,9 +219,42 @@ pub(crate) fn still(file: &[u8], most: Most) -> Result<RgbaImage, Refused> {
     Ok(drawable(most.blurred(small.into_rgba8())))
 }
 
+/// The picture in `file`, `natural` in size and `turned` to be looked at,
+/// too large to read whole: read small a row at a time and made what
+/// `most` asks for. `None` where it cannot be read so.
+fn streamed_still(
+    file: &[u8],
+    natural: (u32, u32),
+    turned: Orientation,
+    most: Most,
+) -> Option<RgbaImage> {
+    let upright = if on_its_side(turned) {
+        (natural.1, natural.0)
+    } else {
+        natural
+    };
+    let (_, _, kept_wide, kept_tall) = most.cut(upright);
+    let (wide, tall) = most.of((kept_wide, kept_tall));
+    // Read no smaller than the room needs, its cut middle included.
+    let share = (f64::from(wide) / f64::from(kept_wide.max(1)))
+        .max(f64::from(tall) / f64::from(kept_tall.max(1)));
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a share of a side that fits a u32"
+    )]
+    let at_least = (f64::from(upright.0.max(upright.1)) * share).ceil() as u32;
+    let picture = super::streamed::read(Cursor::new(file), at_least)?.upright();
+    let (left, top, width, height) = most.cut((picture.width(), picture.height()));
+    let kept = picture.crop_imm(left, top, width, height);
+    Some(drawable(
+        most.blurred(kept.thumbnail_exact(wide, tall).into_rgba8()),
+    ))
+}
+
 /// Whether a picture turned this way to be looked at lies on its side in
 /// its file: as wide there as it is tall.
-fn on_its_side(turned: Orientation) -> bool {
+pub(super) fn on_its_side(turned: Orientation) -> bool {
     matches!(
         turned,
         Orientation::Rotate90

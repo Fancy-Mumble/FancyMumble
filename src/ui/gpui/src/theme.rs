@@ -822,9 +822,7 @@ mod tests {
     #[test]
     fn a_theme_says_its_shapes_and_marks_and_one_that_says_none_has_none() {
         let catalog = Catalog::get();
-        let nimbus = catalog
-            .resolve("nimbus", Mode::Dark, &[])
-            .expect("nimbus");
+        let nimbus = catalog.resolve("nimbus", Mode::Dark, &[]).expect("nimbus");
         let cuts = nimbus.skin.cuts;
         assert!(cuts.plate.is_some() && cuts.row.is_some() && cuts.card.is_some());
         assert!(nimbus.skin.marks.any());

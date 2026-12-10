@@ -914,12 +914,13 @@ pub(crate) struct PreviewPrice {
 impl PartialEq for Preview {
     /// The same card: the same words, and the very same pictures.
     fn eq(&self, other: &Self) -> bool {
-        let same = |one: &Option<std::sync::Arc<gpui::Image>>,
-                    other: &Option<std::sync::Arc<gpui::Image>>| match (one, other) {
-            (Some(one), Some(other)) => std::sync::Arc::ptr_eq(one, other),
-            (None, None) => true,
-            _ => false,
-        };
+        let same =
+            |one: &Option<std::sync::Arc<gpui::Image>>,
+             other: &Option<std::sync::Arc<gpui::Image>>| match (one, other) {
+                (Some(one), Some(other)) => std::sync::Arc::ptr_eq(one, other),
+                (None, None) => true,
+                _ => false,
+            };
         self.url == other.url
             && self.title == other.title
             && self.description == other.description
@@ -1002,8 +1003,11 @@ impl Attachment {
     /// small enough. Nothing for what is sealed with a password, which is
     /// not a picture to anybody who has not opened it.
     pub(crate) fn shown_from(&self) -> Option<&SharedString> {
-        /// The largest picture fetched whole to be shown.
-        const WHOLE_MOST: u64 = 4 << 20;
+        /// The largest picture fetched whole to be shown: one sent with no
+        /// small copy beside it, by a sender that could not make one, is
+        /// otherwise shown as nothing at all. It is read small to be shown,
+        /// so this is what is downloaded, not what is held decoded.
+        const WHOLE_MOST: u64 = 32 << 20;
         if self.open_to == OpenTo::Password {
             return None;
         }
@@ -1430,8 +1434,14 @@ pub(crate) trait Engine: Send + Sync + 'static {
     /// Forget the saved identity `id`.
     fn remove_server(&self, id: &str);
 
+    /// Remember `password` for the saved identity `id`, so the next connect
+    /// as it sends it without asking; `None` forgets the one remembered.
+    fn remember_password(&self, id: &str, password: Option<String>) {
+        let _ = (id, password);
+    }
+
     /// Connect as the saved identity `id`, with the server's password if it
-    /// wants one.
+    /// wants one; without one, with the password remembered for it.
     fn connect(&self, id: &str, password: Option<String>);
 
     /// The same, with the one-time code of an account that signs in with a
@@ -1823,7 +1833,12 @@ pub(crate) trait Engine: Send + Sync + 'static {
     /// Where somebody is on any server the engine is on: by `hash` on every
     /// one, else by `name` on the session `session`. The session they were
     /// found on, and theirs there.
-    fn find_user(&self, hash: Option<&str>, name: &str, session: Option<&str>) -> Option<(SharedString, u32)> {
+    fn find_user(
+        &self,
+        hash: Option<&str>,
+        name: &str,
+        session: Option<&str>,
+    ) -> Option<(SharedString, u32)> {
         let _ = (hash, name, session);
         None
     }

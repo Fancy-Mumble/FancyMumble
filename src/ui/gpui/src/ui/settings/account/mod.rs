@@ -183,7 +183,9 @@ impl AccountPage {
     /// Whether the account wants its password typed before a change, and
     /// it is not.
     pub(super) fn unproved(&self, cx: &gpui::App) -> bool {
-        self.snapshot.as_ref().is_some_and(|account| account.has_password)
+        self.snapshot
+            .as_ref()
+            .is_some_and(|account| account.has_password)
             && self.fields.current.read(cx).text().is_empty()
     }
 
@@ -275,7 +277,8 @@ impl Shell {
             return;
         };
         let id = action.id();
-        let proof = Some(AccountPage::typed(&page.fields.current, cx)).filter(|typed| !typed.is_empty());
+        let proof =
+            Some(AccountPage::typed(&page.fields.current, cx)).filter(|typed| !typed.is_empty());
         page.pending = Some(id);
         page.refused = None;
         page.done = None;
@@ -315,7 +318,11 @@ impl Shell {
         let Some(page) = &mut self.panels.settings.account else {
             return;
         };
-        let shown = page.snapshot.as_ref().and_then(|old| old.email.clone()).unwrap_or_default();
+        let shown = page
+            .snapshot
+            .as_ref()
+            .and_then(|old| old.email.clone())
+            .unwrap_or_default();
         if AccountPage::typed(&page.fields.email, cx) == shown {
             let email = account.email.clone().unwrap_or_default();
             page.fields.email.update(cx, |field, cx| {
@@ -340,7 +347,10 @@ impl Shell {
         };
         page.pending = None;
         if !ack.ok {
-            page.refused = Some((ack.action, ack.error.unwrap_or_else(|| "unknown".to_owned())));
+            page.refused = Some((
+                ack.action,
+                ack.error.unwrap_or_else(|| "unknown".to_owned()),
+            ));
             return;
         }
         page.refused = None;
@@ -487,13 +497,17 @@ pub(super) fn linked(account: Option<&AccountSettings>, link: &DeviceLink) -> bo
 /// What the server's code `code` for a refusal means.
 pub(super) fn refusal(code: &str) -> SharedString {
     match code {
-        "not_registered" => t!("This session has no registered account (or it was already removed)."),
+        "not_registered" => {
+            t!("This session has no registered account (or it was already removed).")
+        }
         "password_too_short" => t!("The password is too short."),
         "password_too_long" => t!("The password is too long."),
         "no_certificate" => {
             t!("No certificate is linked to the account - the password cannot be removed.")
         }
-        "cert_mismatch" => t!("Only the device whose certificate is linked to this account can do this."),
+        "cert_mismatch" => {
+            t!("Only the device whose certificate is linked to this account can do this.")
+        }
         "invalid_name" => t!("This user name is not allowed on this server."),
         "name_taken" => t!("This name is already taken."),
         "invalid_email" => t!("This does not look like a valid email address."),
@@ -559,8 +573,15 @@ mod tests {
         assert_eq!(ids::TOTP_DISABLE, AccountAction::TotpDisable(device()).id());
         assert_eq!(
             ids::RENAME_DEVICE,
-            AccountAction::RenameDevice { device: device(), name: device() }.id()
+            AccountAction::RenameDevice {
+                device: device(),
+                name: device()
+            }
+            .id()
         );
-        assert_eq!(ids::REMOVE_DEVICE, AccountAction::RemoveDevice(device()).id());
+        assert_eq!(
+            ids::REMOVE_DEVICE,
+            AccountAction::RemoveDevice(device()).id()
+        );
     }
 }

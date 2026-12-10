@@ -167,10 +167,12 @@ pub(super) fn render(
             &theme.c.backdrop,
             theme.c.canvas_b,
             px(0.0),
-            None,
         ))
         // What the theme lays over the gradient: dots, rings, the name.
-        .children(super::kit::conversation_ground(theme, &conversation_name(shell)))
+        .children(super::kit::conversation_ground(
+            theme,
+            &conversation_name(shell),
+        ))
         .children(wall(shell, theme))
         // Files dragged in from outside are sent to whoever is on screen.
         .on_drop(cx.listener(|shell, dropped: &gpui::ExternalPaths, _, cx| {
@@ -435,8 +437,18 @@ fn header_tools(
     let pinned = shell.pins_open;
     // A theme may stand each of these on a plate of its own, taller.
     let plates = theme.skin.marks.header_plates;
-    let stand = |button: IconButton| if plates { button.plated().size(38.0) } else { button };
-    let (count_ink, side) = if plates { (theme.c.accent_text, 38.0) } else { (theme.c.muted, 28.0) };
+    let stand = |button: IconButton| {
+        if plates {
+            button.plated().size(38.0)
+        } else {
+            button
+        }
+    };
+    let (count_ink, side) = if plates {
+        (theme.c.accent_text, 38.0)
+    } else {
+        (theme.c.muted, 28.0)
+    };
     div()
         .flex()
         .items_center()
@@ -475,7 +487,10 @@ fn header_tools(
         })
         .child(
             stand(IconButton::new("find", "search"))
-                .tip_with_chosen_key("Search", shell.key_caption(crate::store::Bound::OpenQuickSearch))
+                .tip_with_chosen_key(
+                    "Search",
+                    shell.key_caption(crate::store::Bound::OpenQuickSearch),
+                )
                 .on_click(cx.listener(|shell, _, window, cx| shell.focus_search(window, cx))),
         )
         .child(
@@ -848,10 +863,22 @@ fn plate_tools(
         "compose-tools",
         cut,
         height,
-        Tool::new("attach", "paperclip", 40.0, crate::words::t!("Attach files"), attach)
-            .faded(!shell.snapshot.fancy),
-        Tool::new("compose-more", "chevron-down", 34.0, crate::words::t!("More ways to attach"), more)
-            .glyph_size(10.0),
+        Tool::new(
+            "attach",
+            "paperclip",
+            40.0,
+            crate::words::t!("Attach files"),
+            attach,
+        )
+        .faded(!shell.snapshot.fancy),
+        Tool::new(
+            "compose-more",
+            "chevron-down",
+            34.0,
+            crate::words::t!("More ways to attach"),
+            more,
+        )
+        .glyph_size(10.0),
     )
     .into_any_element()
 }
@@ -866,18 +893,28 @@ fn composer(shell: &Shell, window: &Window, cx: &mut Context<Shell>) -> impl Int
     let text = shell.composer.read(cx).text().to_owned();
     // Nothing goes while a file is still going up, as the web UI's.
     let uploading = shell.uploading();
-    let armed = !uploading && (shell.has_staged() || !text.trim().is_empty());
+    // Files still being read can't go yet: Send is greyed and says why.
+    let preparing = shell.staged_preparing();
+    let armed = !uploading && !preparing && (shell.has_staged() || !text.trim().is_empty());
     let focused = shell.composer.focus_handle(cx).is_focused(window);
     let trays: Vec<AnyElement> = super::staged::render(shell, &theme, cx)
         .into_iter()
         .chain(super::uploads::render(shell, &theme, cx))
         .collect();
-    let tools_height = if plates { 56.0 - 2.0 * f32::from(theme.skin.line_width) } else { 32.0 };
+    let tools_height = if plates {
+        56.0 - 2.0 * f32::from(theme.skin.line_width)
+    } else {
+        32.0
+    };
     // On a plate, the tools fill it corner to corner, square; the chevron
     // is drawn back onto the clip's leaning edge.
     // On a plate cut by the theme, the clip and its chevron tile it along a
     // leaning seam, and each point of it is one tool's (`PlatePair`).
-    let plate_cut = theme.skin.cuts.of(crate::theme::Kind::Plate).filter(|_| plates);
+    let plate_cut = theme
+        .skin
+        .cuts
+        .of(crate::theme::Kind::Plate)
+        .filter(|_| plates);
     let tools = match plate_cut {
         Some(cut) => plate_tools(shell, cut, tools_height, cx),
         None => div()
@@ -903,12 +940,13 @@ fn composer(shell: &Shell, window: &Window, cx: &mut Context<Shell>) -> impl Int
                         .tip(crate::words::t!("More ways to attach"))
                         .corner(Corner::Small)
                         .on_click(cx.listener(|shell, event: &gpui::ClickEvent, _, cx| {
-                            let items = super::menu::compose_items(shell.open, shell.snapshot.fancy);
+                            let items =
+                                super::menu::compose_items(shell.open, shell.snapshot.fancy);
                             shell.open_menu(event.position(), items, cx);
                         })),
                 ),
             )
-        .into_any_element(),
+            .into_any_element(),
     };
     // The GIF chip leads the field, as in the web client; while a voice
     // message is recorded, its strip is the field.
@@ -916,14 +954,28 @@ fn composer(shell: &Shell, window: &Window, cx: &mut Context<Shell>) -> impl Int
     let field = shell
         .voice_take_bar(cx)
         .unwrap_or_else(|| shell.composer.clone().into_any_element());
-    let waiting_tip = uploading.then(|| crate::words::t!("Waiting for the upload to finish"));
-    // No voice message is offered while a file goes up: Send stands, unlit.
-    let voice = if uploading { None } else { shell.voice_button(armed, plates, cx) };
+    let waiting_tip = if uploading {
+        Some(crate::words::t!("Waiting for the upload to finish"))
+    } else if preparing {
+        Some(crate::words::t!("The files are still being prepared."))
+    } else {
+        None
+    };
+    // No voice message is offered while a file goes up or is still being
+    // read: Send stands, unlit.
+    let voice = if uploading || preparing {
+        None
+    } else {
+        shell.voice_button(armed, plates, cx)
+    };
     let send = voice.unwrap_or_else(|| {
-        let says = waiting_tip.clone().unwrap_or_else(|| crate::words::t!("Send"));
+        let says = waiting_tip
+            .clone()
+            .unwrap_or_else(|| crate::words::t!("Send"));
         if plates {
             super::kit::SendPlate::new("send", crate::words::t!("Send"))
                 .ready(armed)
+                .held(preparing)
                 .tip_with_key(says, "Enter")
                 .on_click(cx.listener(|shell, _, _, cx| shell.send_composed(cx)))
                 .into_any_element()
@@ -932,7 +984,11 @@ fn composer(shell: &Shell, window: &Window, cx: &mut Context<Shell>) -> impl Int
                 .tip_with_key(says, "Enter")
                 .size(32.0)
                 .corner(Corner::Pill)
-                .variant(if armed { Variant::Solid } else { Variant::Filled })
+                .variant(if armed {
+                    Variant::Solid
+                } else {
+                    Variant::Filled
+                })
                 .tone(Tone::Dim)
                 .on_click(cx.listener(|shell, _, _, cx| shell.send_composed(cx)))
                 .into_any_element()
@@ -1901,13 +1957,7 @@ impl Shell {
 
     /// The body of message `index`, `length` long when it was asked for, is
     /// read: kept, and its row laid out again, if it is still waited for.
-    fn body_read(
-        &mut self,
-        index: usize,
-        length: usize,
-        drawn: DrawnBody,
-        cx: &mut Context<Self>,
-    ) {
+    fn body_read(&mut self, index: usize, length: usize, drawn: DrawnBody, cx: &mut Context<Self>) {
         let same = self
             .messages
             .get(index)
@@ -2013,7 +2063,11 @@ impl Shell {
                     facts.push(crate::words::t!("Public link"));
                 }
                 let said = (!facts.is_empty()).then(|| {
-                    facts.iter().map(SharedString::as_ref).collect::<Vec<_>>().join(" · ")
+                    facts
+                        .iter()
+                        .map(SharedString::as_ref)
+                        .collect::<Vec<_>>()
+                        .join(" · ")
                 });
                 let card = div()
                     .id(("file", index * 16 + at))
@@ -2211,10 +2265,11 @@ pub(super) fn words_as(
     (revealed, viewer): (Option<&Arc<AtomicBool>>, Option<&gpui::WeakEntity<Shell>>),
     link_ink: Hsla,
     theme: &Theme,
-) -> Option<InteractiveText> {
+) -> Option<gpui::Stateful<gpui::Div>> {
     if rich.text.is_empty() {
         return None;
     }
+    let id: gpui::ElementId = id.into();
     let shown = revealed.is_some_and(|revealed| revealed.load(Ordering::Relaxed));
     let inks = Inks {
         link: link_ink,
@@ -2222,7 +2277,15 @@ pub(super) fn words_as(
         // Hidden text is a bar of its own ink: the same colour under it.
         veil: (!shown).then_some(theme.c.muted),
     };
-    let text = StyledText::new(rich.text.clone()).with_highlights(highlights(rich, inks));
+    // What of it is picked to copy, drawn under a band of the accent.
+    let mut marks = highlights(rich, inks);
+    if let Some(picked) = super::picking::picked_in(&id) {
+        marks = super::picking::over(marks, &picked, theme.c.accent.opacity(0.35));
+    }
+    let text = StyledText::new(rich.text.clone()).with_highlights(marks);
+    let layout = text.layout().clone();
+    super::picking::laid_out(&id, &layout);
+    let (picked_id, words) = (id.clone(), SharedString::from(rich.text.clone()));
     // While something is hidden a click on it shows it, and is not yet a
     // click on a link inside it: those ranges come first.
     let hidden = if shown { &[][..] } else { &rich.spoilers[..] };
@@ -2234,12 +2297,12 @@ pub(super) fn words_as(
         .iter()
         .map(|(range, to)| (range.clone(), to.clone().into()))
         .collect();
-    let text = InteractiveText::new(id, text).tooltip(move |at, window, cx| {
+    let text = InteractiveText::new(id.clone(), text).tooltip(move |at, window, cx| {
         // Where it leads, in full: what is printed may be shorter.
         let (_, to) = leads.iter().find(|(range, _)| range.contains(&at))?;
         Some(super::kit::keyed_tip(to.clone(), None::<&str>)(window, cx))
     });
-    Some(text.on_click(ranges, move |clicked, window, cx| {
+    let text = text.on_click(ranges, move |clicked, window, cx| {
         if clicked < hides {
             if let Some(revealed) = &revealed {
                 revealed.store(true, Ordering::Relaxed);
@@ -2255,7 +2318,25 @@ pub(super) fn words_as(
                 None => cx.open_url(&address),
             }
         }
-    }))
+    });
+    // A press starts a pick, which the window follows while the button is
+    // held (`Shell::render`); twice takes a word, three times the text.
+    Some(
+        div()
+            .id(picked_id.clone())
+            .cursor_text()
+            .on_mouse_down(gpui::MouseButton::Left, move |event, window, _| {
+                super::picking::pressed(
+                    picked_id.clone(),
+                    words.clone(),
+                    layout.clone(),
+                    event.position,
+                    event.click_count,
+                );
+                window.refresh();
+            })
+            .child(text),
+    )
 }
 
 /// How wide a block of several pictures is, and the gap between its
@@ -2645,8 +2726,8 @@ fn their_message(
     } else {
         river(at.text)
     };
-    let header = (!continues)
-        .then(|| sender_line(message, at, (name_color, marks), time.clone(), theme));
+    let header =
+        (!continues).then(|| sender_line(message, at, (name_color, marks), time.clone(), theme));
     let plates = body_plates(
         body,
         !message.files.is_empty(),

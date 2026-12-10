@@ -11,10 +11,14 @@
 //! double click on anybody, in the channel tree or the members, comes here
 //! with the conversation with them open.
 
-use gpui::{Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
+use gpui::{
+    Context, Entity, IntoElement, ParentElement, SharedString, Styled, Subscription, div,
+    prelude::*, px,
+};
 
 use super::Shell;
 use super::kit::{Avatar, IconButton, Tone};
+use super::text_input::TextInput;
 use super::widgets::{EMPHASIS, label};
 use crate::engine::{Conversation, Session, User};
 use crate::store::Friend;
@@ -29,6 +33,19 @@ pub(super) struct Friends {
     /// lands under the pointer, so the second press of a double click
     /// reaches the card instead of the row, and is read from there.
     pub clicked: Option<(Session, std::time::Instant)>,
+    /// The field narrowing the list, made the first time it shows.
+    pub search: Option<Search>,
+    /// Where the user was when Friends opened: the server, and the
+    /// conversation on it. Closing Friends goes back there.
+    pub back: Option<(Option<SharedString>, Option<Conversation>)>,
+    /// The conversation to open once the server gone back to is showing.
+    pub returning: Option<Conversation>,
+}
+
+/// The field narrowing the list, and the shell's watch on it.
+pub(super) struct Search {
+    field: Entity<TextInput>,
+    _watch: Subscription,
 }
 
 /// How soon after a click on somebody a second press on their card is
@@ -97,8 +114,85 @@ impl Shell {
         // The first click of the two kept their card; the conversation is
         // where this one goes instead.
         self.info = None;
-        self.panels.friends.open = true;
+        self.show_friends(cx);
         self.open_conversation(Conversation::Direct(session), cx);
+    }
+
+    /// Show Friends in the channel column's place.
+    pub(super) fn show_friends(&mut self, cx: &mut Context<Self>) {
+        if !self.panels.friends.open {
+            self.panels.friends.back = Some((self.active_session.clone(), self.open));
+        }
+        self.panels.friends.open = true;
+        if self.panels.friends.search.is_none() {
+            let field = cx.new(|cx| TextInput::new(crate::words::t!("Search friends"), cx));
+            let watch = cx.subscribe(&field, |_, _, _: &super::text_input::InputEvent, cx| {
+                cx.notify();
+            });
+            self.panels.friends.search = Some(Search {
+                field,
+                _watch: watch,
+            });
+        }
+        cx.notify();
+    }
+
+    /// Put Friends away and go back to the server and the conversation
+    /// that were showing when it opened, where they still are.
+    pub(super) fn close_friends(&mut self, cx: &mut Context<Self>) {
+        self.panels.friends.open = false;
+        if let Some((server, conversation)) = self.panels.friends.back.take() {
+            let other = server
+                .filter(|id| self.active_session.as_ref() != Some(id))
+                .filter(|id| {
+                    self.snapshot
+                        .sessions
+                        .iter()
+                        .any(|session| session.id == *id)
+                });
+            match (other, conversation) {
+                (Some(id), conversation) => {
+                    self.panels.friends.returning = conversation;
+                    self.engine.activate_session(&id);
+                }
+                (None, Some(conversation)) => self.go_back_to(conversation, cx),
+                (None, None) => {}
+            }
+        }
+        cx.notify();
+    }
+
+    /// Open `conversation` again, if its channel or person is still here.
+    pub(super) fn go_back_to(&mut self, conversation: Conversation, cx: &mut Context<Self>) {
+        let there = match conversation {
+            Conversation::Channel(id) => self.snapshot.channels.iter().any(|c| c.id == id),
+            Conversation::Direct(session) => self
+                .snapshot
+                .users
+                .iter()
+                .any(|user| user.session == session),
+        };
+        if there {
+            self.open_conversation(conversation, cx);
+        }
+    }
+
+    /// What the list is narrowed to, lowercased; empty for everybody.
+    fn friends_wanted(&self, cx: &gpui::App) -> String {
+        self.panels
+            .friends
+            .search
+            .as_ref()
+            .map(|search| search.field.read(cx).text().trim().to_lowercase())
+            .unwrap_or_default()
+    }
+
+    /// Whether `friend`'s server is one the user is on.
+    fn friend_server_on(&self, friend: &Friend) -> bool {
+        self.snapshot
+            .sessions
+            .iter()
+            .any(|session| !session.connecting && session.name.as_ref() == friend.server)
     }
 
     /// A click on somebody's row: the second of a double click goes to
@@ -171,28 +265,14 @@ impl Shell {
 /// The column, in the channel column's place: the friends, then the
 /// others there are conversations with.
 pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> impl IntoElement {
-    let kept = &shell.panels.friends.kept;
-    let messaged = shell.messaged();
-    let friends = if kept.is_empty() {
-        div()
-            .debug_selector(|| "friends-none".to_owned())
-            .px(px(10.0))
-            .text_size(px(12.5))
-            .text_color(theme.c.muted)
-            .child("Nobody yet. Add somebody from their menu, on a server you are both on.")
-            .into_any_element()
-    } else {
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(2.0))
-            .children(
-                kept.iter()
-                    .enumerate()
-                    .map(|(at, friend)| row(shell, at, friend, theme, cx)),
-            )
-            .into_any_element()
-    };
+    let wanted = shell.friends_wanted(cx);
+    let matches = |name: &str| wanted.is_empty() || name.to_lowercase().contains(&wanted);
+    let messaged: Vec<&User> = shell
+        .messaged()
+        .into_iter()
+        .filter(|user| matches(&user.name))
+        .collect();
+    let friends = kept_list(shell, &matches, theme, cx);
     div()
         .debug_selector(|| "friends-column".to_owned())
         .flex_none()
@@ -223,11 +303,18 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> i
                         .tip("Back to the channels")
                         .tone(Tone::Dim)
                         .on_click(cx.listener(|shell, _, _, cx| {
-                            shell.panels.friends.open = false;
+                            shell.close_friends(cx);
                             cx.notify();
                         })),
                 ),
         )
+        .children(shell.panels.friends.search.as_ref().map(|search| {
+            div()
+                .flex_none()
+                .px(px(12.0))
+                .pb(px(8.0))
+                .child(search_box(&search.field, theme))
+        }))
         .child(
             div()
                 .id("friends-list")
@@ -248,6 +335,108 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> i
                     )
                 }),
         )
+        // The server showing stays in reach, as under the channels.
+        .child(super::sidebar::dock(shell, theme, cx))
+}
+
+/// The friends kept whose names match, under the server each was met on.
+fn kept_list(
+    shell: &Shell,
+    matches: &dyn Fn(&str) -> bool,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> gpui::AnyElement {
+    let kept = &shell.panels.friends.kept;
+    // Under the server each was met on, in the order the servers were
+    // first met; their place in `kept` is what names their row.
+    let mut groups: Vec<(&str, Vec<(usize, &Friend)>)> = Vec::new();
+    for (at, friend) in kept.iter().enumerate() {
+        if !matches(&friend.name) {
+            continue;
+        }
+        match groups
+            .iter_mut()
+            .find(|(server, _)| *server == friend.server)
+        {
+            Some((_, members)) => members.push((at, friend)),
+            None => groups.push((&friend.server, vec![(at, friend)])),
+        }
+    }
+    if groups.is_empty() {
+        div()
+            .debug_selector(|| "friends-none".to_owned())
+            .px(px(10.0))
+            .text_size(px(12.5))
+            .text_color(theme.c.muted)
+            .child(if kept.is_empty() {
+                "Nobody yet. Add somebody from their menu, on a server you are both on."
+            } else {
+                "No friend by that name."
+            })
+            .into_any_element()
+    } else {
+        let mut rows = Vec::new();
+        for (server, members) in groups {
+            let title = if server.is_empty() {
+                "Elsewhere"
+            } else {
+                server
+            };
+            rows.push(group_heading(title, members.len(), theme));
+            for (at, friend) in members {
+                rows.push(row(shell, at, friend, theme, cx).into_any_element());
+            }
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .children(rows)
+            .into_any_element()
+    }
+}
+
+/// The field narrowing the list, shaped as the channel column's.
+fn search_box(field: &Entity<TextInput>, theme: &Theme) -> impl IntoElement + use<> {
+    let finish = super::kit::Finish::new(theme.c.input, Some(theme.c.line2));
+    div()
+        .debug_selector(|| "friends-search".to_owned())
+        .h(px(40.0))
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .px(px(14.0))
+        .map(|box_| {
+            super::kit::shaped(
+                box_,
+                crate::theme::Kind::Plate,
+                finish,
+                theme.skin.radius_lg,
+                theme,
+            )
+        })
+        .text_size(px(12.5))
+        .child(super::widgets::icon("search", 12.0, theme.c.dim).mt(px(-1.0)))
+        .child(field.clone())
+}
+
+/// The heading over the friends met on one server, with how many.
+fn group_heading(server: &str, count: usize, theme: &Theme) -> gpui::AnyElement {
+    super::kit::section_heading(server, Some(count), theme).unwrap_or_else(|| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(10.0))
+            .pt(px(10.0))
+            .pb(px(4.0))
+            .text_size(px(11.0))
+            .font_weight(EMPHASIS)
+            .text_color(theme.c.muted)
+            .child(label(server, theme))
+            .child(div().text_color(theme.c.dim).child(count.to_string()))
+            .into_any_element()
+    })
 }
 
 fn heading(text: &str, theme: &Theme) -> impl IntoElement + use<> {
@@ -332,12 +521,13 @@ fn row(
     let name: SharedString =
         live.map_or_else(|| friend.name.clone().into(), |user| user.name.clone());
     let about = if here.is_some() {
-        "here now".to_owned()
-    } else if friend.server.is_empty() {
-        "not here".to_owned()
+        "here now"
+    } else if !friend.server.is_empty() && !shell.friend_server_on(friend) {
+        "Server not connected"
     } else {
-        format!("not here · met on {}", friend.server)
-    };
+        "not here"
+    }
+    .to_owned();
     let hash = friend.hash.clone();
     frame(
         shell,

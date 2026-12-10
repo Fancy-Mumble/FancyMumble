@@ -62,7 +62,12 @@ impl DemoEngine {
     /// The files held are up: the message names those not cancelled, and is
     /// said; nothing is said where every one was.
     pub(crate) fn uploads_done(&self) {
-        let Some(held) = self.uploads.lock().ok().and_then(|mut uploads| uploads.held.take()) else {
+        let Some(held) = self
+            .uploads
+            .lock()
+            .ok()
+            .and_then(|mut uploads| uploads.held.take())
+        else {
             return;
         };
         let mut went = Vec::new();
@@ -109,7 +114,6 @@ impl DemoEngine {
             .find(|id| !held.cancelled.contains(id))
             .cloned()
     }
-
 }
 
 impl DemoEngine {

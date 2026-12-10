@@ -620,7 +620,9 @@ mod tests {
                 f.typographic_line_gap(),
                 f.tables().os2.map(|os2| os2.windows_ascender()),
                 f.tables().os2.map(|os2| os2.windows_descender()),
-                f.tables().os2.is_some_and(|os2| os2.use_typographic_metrics()),
+                f.tables()
+                    .os2
+                    .is_some_and(|os2| os2.use_typographic_metrics()),
             );
         });
         println!("metrics {:?}", POSTER.metrics());

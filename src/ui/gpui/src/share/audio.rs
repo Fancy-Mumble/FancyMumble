@@ -68,7 +68,9 @@ impl Loudness {
 
     /// Whether `session`'s share has sound to control.
     pub(crate) fn has_sound(&self, session: Session) -> bool {
-        self.with(session, |set| set.heard.is_some_and(|at| at.elapsed() < QUIET_FOR))
+        self.with(session, |set| {
+            set.heard.is_some_and(|at| at.elapsed() < QUIET_FOR)
+        })
     }
 
     /// Its volume, 0 to 1, and whether it is muted.
@@ -221,7 +223,12 @@ mod tests {
         assert!(ear.loudness.has_sound(1), "but its control shows");
         unheard.set_volume(2, 0.5);
         ear.hear(2, false, &[0.5; 1920]);
-        assert!(unheard.played(2).iter().all(|sample| (*sample - 0.25).abs() < 1e-6));
+        assert!(
+            unheard
+                .played(2)
+                .iter()
+                .all(|sample| (*sample - 0.25).abs() < 1e-6)
+        );
         unheard.stop(2);
         assert!(unheard.played(2).is_empty());
     }

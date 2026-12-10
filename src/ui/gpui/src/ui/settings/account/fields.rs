@@ -4,8 +4,7 @@
 //! what a change said on its row.
 
 use gpui::{
-    App, ClickEvent, Div, Entity, ParentElement, SharedString, Styled, Window, div,
-    prelude::*, px,
+    App, ClickEvent, Div, Entity, ParentElement, SharedString, Styled, Window, div, prelude::*, px,
 };
 
 use super::super::super::kit::{Banner, Button, Field, Note};
@@ -16,7 +15,11 @@ use crate::words::t;
 
 /// `field` in the box a settings page draws a text field in, tagged
 /// `selector` for the tests.
-pub(in crate::ui::settings) fn boxed(field: &Entity<TextInput>, selector: &'static str, theme: &Theme) -> Div {
+pub(in crate::ui::settings) fn boxed(
+    field: &Entity<TextInput>,
+    selector: &'static str,
+    theme: &Theme,
+) -> Div {
     div()
         .debug_selector(move || selector.to_owned())
         .flex_1()
@@ -52,9 +55,11 @@ pub(super) fn gated(
     on: bool,
     act: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
-    div()
-        .flex_none()
-        .child(if on { button.on_click(act) } else { button.disabled(true) })
+    div().flex_none().child(if on {
+        button.on_click(act)
+    } else {
+        button.disabled(true)
+    })
 }
 
 /// A line of what a control is for, in the muted ink, at the web UI's
@@ -70,7 +75,9 @@ pub(super) fn note(words: impl Into<SharedString>, theme: &Theme) -> Div {
 /// that it was saved; nothing while neither.
 pub(super) fn said(page: &AccountPage, id: u32) -> Option<Banner> {
     match &page.refused {
-        Some((refused, code)) if *refused == id => Some(Banner::new(Note::Danger).child(refusal(code))),
+        Some((refused, code)) if *refused == id => {
+            Some(Banner::new(Note::Danger).child(refusal(code)))
+        }
         _ => (page.done == Some(id)).then(|| Banner::new(Note::Ok).child(t!("Saved."))),
     }
 }

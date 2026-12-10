@@ -10,7 +10,8 @@
 //!
 //! Debouncing a `save_window_state` behind the window's own `Moved` / `Resized`
 //! events fixes that at the source: the drag settles, the state hits disk, and
-//! how the process dies stops mattering.
+//! how the process dies stops mattering. The write itself is marshalled onto
+//! the main thread; see `schedule_save` for why that is load-bearing.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -71,8 +72,21 @@ fn schedule_save(app: tauri::AppHandle) {
             // Superseded: a later event owns the write.
             return;
         }
-        if let Err(e) = app.save_window_state(state_flags()) {
-            tracing::warn!("Failed to persist window state: {e}");
+        // Must run on the main thread. `save_window_state` holds the plugin's
+        // cache mutex while it queries the window (`is_maximized` & co.); off
+        // the main thread each query is a round trip to the event loop, and the
+        // event loop may at that moment be inside the plugin's own `Moved` /
+        // `Resized` handler waiting for that same mutex - a deadlock that hangs
+        // the UI for good. On the main thread the queries run inline and the
+        // plugin's handler can never interleave.
+        let handle = app.clone();
+        let scheduled = app.run_on_main_thread(move || {
+            if let Err(e) = handle.save_window_state(state_flags()) {
+                tracing::warn!("Failed to persist window state: {e}");
+            }
+        });
+        if let Err(e) = scheduled {
+            tracing::warn!("Failed to schedule window state save: {e}");
         }
     }));
 }

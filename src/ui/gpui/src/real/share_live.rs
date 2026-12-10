@@ -23,10 +23,18 @@ use crate::share::{Fit, FrameSlot, Heard, Signal, SignalKind, Tracks, Wake, Want
 
 /// A client of the live server `FANCY_GPUI_TEST_FANCY` names, as `name`,
 /// with an identity of `certificate`, its files in a folder of its own.
-fn client(name: &str, certificate: &str, password: Option<String>) -> (RealEngine, std::path::PathBuf) {
+fn client(
+    name: &str,
+    certificate: &str,
+    password: Option<String>,
+) -> (RealEngine, std::path::PathBuf) {
     let address = std::env::var("FANCY_GPUI_TEST_FANCY").expect("FANCY_GPUI_TEST_FANCY");
     let (host, port) = address.rsplit_once(':').expect("host:port");
-    let dir = std::env::temp_dir().join(format!("fancy-gpui-share-{}-{}", name.to_lowercase(), std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "fancy-gpui-share-{}-{}",
+        name.to_lowercase(),
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     let engine = RealEngine::start(&dir).expect("the engine starts");
     engine.save_server(SavedServer {
@@ -90,7 +98,11 @@ impl Ear {
             {
                 return signal;
             }
-            assert!(Instant::now() < deadline, "no {kind:?} from {sender}; heard {:?}", self.heard);
+            assert!(
+                Instant::now() < deadline,
+                "no {kind:?} from {sender}; heard {:?}",
+                self.heard
+            );
             std::thread::sleep(Duration::from_millis(50));
         }
     }
@@ -98,8 +110,10 @@ impl Ear {
     /// Every stroke heard so far, taken.
     fn strokes(&mut self) -> Vec<Stroke> {
         self.listen();
-        let (strokes, rest): (Vec<Heard>, Vec<Heard>) =
-            self.heard.drain(..).partition(|heard| matches!(heard, Heard::Stroke(_)));
+        let (strokes, rest): (Vec<Heard>, Vec<Heard>) = self
+            .heard
+            .drain(..)
+            .partition(|heard| matches!(heard, Heard::Stroke(_)));
         self.heard = rest;
         strokes
             .into_iter()
@@ -151,7 +165,9 @@ fn live_fancy_share_announced_to_who_is_there_and_again_to_who_comes() {
     all_on(&[&alice, &bob]);
     let tracks = Tracks::of([Content::Screen]).payload();
     let mut bob_hears = Ear::of(&bob);
-    alice.media().announce(None, SignalKind::Start, tracks.clone());
+    alice
+        .media()
+        .announce(None, SignalKind::Start, tracks.clone());
     let start = bob_hears.hears(SignalKind::Start, session(&alice));
     assert_eq!(start.payload, tracks, "relayed word for word");
     // Somebody new is told nothing until it is said again.
@@ -159,10 +175,15 @@ fn live_fancy_share_announced_to_who_is_there_and_again_to_who_comes() {
     all_on(&[&alice, &bob, &carol]);
     let mut carol_hears = Ear::of(&carol);
     std::thread::sleep(Duration::from_secs(2));
-    assert!(!carol_hears.any_start(), "the server tells nobody who comes later");
+    assert!(
+        !carol_hears.any_start(),
+        "the server tells nobody who comes later"
+    );
     alice.media().announce(None, SignalKind::Start, tracks);
     let _ = carol_hears.hears(SignalKind::Start, session(&alice));
-    alice.media().announce(None, SignalKind::Stop, String::new());
+    alice
+        .media()
+        .announce(None, SignalKind::Stop, String::new());
     let _ = bob_hears.hears(SignalKind::Stop, session(&alice));
     let _ = carol_hears.hears(SignalKind::Stop, session(&alice));
     done(vec![(alice, alice_dir), (bob, bob_dir), (carol, carol_dir)]);
@@ -179,7 +200,9 @@ fn live_fancy_share_two_at_once_and_a_stroke_reaches_the_others() {
     let (carol, carol_dir) = client("DrawCarol", "drawcarol", None);
     all_on(&[&alice, &bob, &carol]);
     let (mut bob_hears, mut carol_hears) = (Ear::of(&bob), Ear::of(&carol));
-    alice.media().announce(None, SignalKind::Start, String::new());
+    alice
+        .media()
+        .announce(None, SignalKind::Start, String::new());
     bob.media().announce(None, SignalKind::Start, String::new());
     let _ = carol_hears.hears(SignalKind::Start, session(&alice));
     let _ = carol_hears.hears(SignalKind::Start, session(&bob));
@@ -212,7 +235,9 @@ fn live_fancy_share_two_at_once_and_a_stroke_reaches_the_others() {
         }
     }
     // The sharer's clear is everybody's, and arrives as a clear.
-    alice.media().stroke(stroke::clearing(session(&alice), channel, true));
+    alice
+        .media()
+        .stroke(stroke::clearing(session(&alice), channel, true));
     for ear in [&mut bob_hears, &mut carol_hears] {
         let mut cleared = Vec::new();
         wait_for("the clear", || {
@@ -220,7 +245,9 @@ fn live_fancy_share_two_at_once_and_a_stroke_reaches_the_others() {
             !cleared.is_empty()
         });
         assert!(
-            cleared.iter().all(|got| got.clear && got.clear_all && got.sender == session(&alice)),
+            cleared
+                .iter()
+                .all(|got| got.clear && got.clear_all && got.sender == session(&alice)),
             "{cleared:?}"
         );
     }
@@ -242,14 +269,22 @@ fn live_fancy_share_from_a_second_device_is_told_as_the_user() {
     let account = first.snapshot().own_session.expect("on");
     admin.act(Action::Register { session: account });
     wait_for("the account", || {
-        first.snapshot().users.iter().any(|user| user.session == account && user.account.is_some())
+        first
+            .snapshot()
+            .users
+            .iter()
+            .any(|user| user.session == account && user.account.is_some())
     });
     // Grouped by account as it arrives: the first device comes back as the
     // account it now is.
     first.disconnect();
-    wait_for("the first device off", || first.snapshot().own_session.is_none());
+    wait_for("the first device off", || {
+        first.snapshot().own_session.is_none()
+    });
     first.connect("live", None);
-    wait_for("the first device back", || first.snapshot().users.len() >= 3);
+    wait_for("the first device back", || {
+        first.snapshot().users.len() >= 3
+    });
     // The same identity, on another engine: another device of the account.
     let carried = first_dir.join("carried.json");
     first.manage_certificate(CertificateTask::Export {
@@ -257,11 +292,17 @@ fn live_fancy_share_from_a_second_device_is_told_as_the_user() {
         to: carried.clone(),
     });
     wait_for("the export", || carried.exists());
-    let second_dir = std::env::temp_dir().join(format!("fancy-gpui-share-second-{}", std::process::id()));
+    let second_dir =
+        std::env::temp_dir().join(format!("fancy-gpui-share-second-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&second_dir);
     let second = RealEngine::start(&second_dir).expect("the engine starts");
     second.manage_certificate(CertificateTask::Import(carried));
-    wait_for("the import", || second.certificates().iter().any(|label| label == "twodevices"));
+    wait_for("the import", || {
+        second
+            .certificates()
+            .iter()
+            .any(|label| label == "twodevices")
+    });
     let address = std::env::var("FANCY_GPUI_TEST_FANCY").expect("FANCY_GPUI_TEST_FANCY");
     let (host, port) = address.rsplit_once(':').expect("host:port");
     second.save_server(SavedServer {
@@ -275,16 +316,26 @@ fn live_fancy_share_from_a_second_device_is_told_as_the_user() {
     });
     let (mut bob_hears, mut first_hears) = (Ear::of(&bob), Ear::of(&first));
     second.connect("live", None);
-    wait_for("the second device on", || second.snapshot().own_session.is_some());
+    wait_for("the second device on", || {
+        second.snapshot().own_session.is_some()
+    });
     let shown_as = session(&first);
     eprintln!(
         "first device {shown_as}, second {}; bob sees {:?}",
         session(&second),
-        bob.snapshot().users.iter().map(|user| (user.session, user.name.clone())).collect::<Vec<_>>()
+        bob.snapshot()
+            .users
+            .iter()
+            .map(|user| (user.session, user.name.clone()))
+            .collect::<Vec<_>>()
     );
     assert_ne!(session(&second), shown_as, "two sessions");
     std::thread::sleep(Duration::from_secs(1));
-    second.media().announce(None, SignalKind::Start, Tracks::of([Content::Screen]).payload());
+    second.media().announce(
+        None,
+        SignalKind::Start,
+        Tracks::of([Content::Screen]).payload(),
+    );
     let _ = bob_hears.hears(SignalKind::Start, shown_as);
     let _ = first_hears.hears(SignalKind::Start, shown_as);
     // The sharing device leaves: the server ends its share for everybody.
@@ -296,7 +347,10 @@ fn live_fancy_share_from_a_second_device_is_told_as_the_user() {
 }
 
 /// Watch `sharer`'s share from `viewer`, frames as large as sent.
-fn watch(viewer: &RealEngine, sharer: Session) -> (Box<dyn crate::share::Feed>, FrameSlot, Arc<Wanted>) {
+fn watch(
+    viewer: &RealEngine,
+    sharer: Session,
+) -> (Box<dyn crate::share::Feed>, FrameSlot, Arc<Wanted>) {
     let wanted = Wanted::new();
     let slot = FrameSlot::default();
     let feed = viewer
@@ -345,15 +399,25 @@ fn read_back(slot: &FrameSlot, wanted: &Wanted, secs: u64) -> Vec<u32> {
 #[test]
 #[ignore = "needs a live Starling with its SFU reachable; FANCY_GPUI_TEST_SFU=1 FANCY_GPUI_SHARE_PATTERN=1"]
 fn live_fancy_share_sfu_frames_of_the_pattern_are_read_back() {
-    assert!(std::env::var_os("FANCY_GPUI_TEST_SFU").is_some(), "FANCY_GPUI_TEST_SFU");
-    assert!(crate::share::real::pattern_only(), "FANCY_GPUI_SHARE_PATTERN, or a screen is captured");
+    assert!(
+        std::env::var_os("FANCY_GPUI_TEST_SFU").is_some(),
+        "FANCY_GPUI_TEST_SFU"
+    );
+    assert!(
+        crate::share::real::pattern_only(),
+        "FANCY_GPUI_SHARE_PATTERN, or a screen is captured"
+    );
     let (alice, alice_dir) = client("SfuAlice", "sfualice", None);
     let (bob, bob_dir) = client("SfuBob", "sfubob", None);
     all_on(&[&alice, &bob]);
     assert!(alice.media().relays(), "the server has an SFU");
     let source = crate::share::made_up::pattern_sources().remove(1);
     let start = |engine: &RealEngine| {
-        engine.media().announce(None, SignalKind::Start, Tracks::of([Content::Screen]).payload());
+        engine.media().announce(
+            None,
+            SignalKind::Start,
+            Tracks::of([Content::Screen]).payload(),
+        );
         engine
             .media()
             .broadcast(crate::share::Start {
@@ -367,17 +431,29 @@ fn live_fancy_share_sfu_frames_of_the_pattern_are_read_back() {
     let (feed, slot, wanted) = watch(&bob, session(&alice));
     let read = read_back(&slot, &wanted, 8);
     assert!(read.len() >= 30, "frames came: {}", read.len());
-    assert!(read.windows(2).all(|pair| pair[1] > pair[0]), "rising: {read:?}");
+    assert!(
+        read.windows(2).all(|pair| pair[1] > pair[0]),
+        "rising: {read:?}"
+    );
     // Somebody later watches as well.
     let (carol, carol_dir) = client("SfuCarol", "sfucarol", None);
     all_on(&[&alice, &bob, &carol]);
     let (late, late_slot, late_wanted) = watch(&carol, session(&alice));
-    assert!(read_back(&late_slot, &late_wanted, 6).len() >= 20, "the late one sees it");
+    assert!(
+        read_back(&late_slot, &late_wanted, 6).len() >= 20,
+        "the late one sees it"
+    );
     // Bob shares too; Carol watches both.
     let bobs = start(&bob);
     let (both, both_slot, both_wanted) = watch(&carol, session(&bob));
-    assert!(read_back(&both_slot, &both_wanted, 6).len() >= 20, "two at once");
-    assert!(!read_back(&late_slot, &late_wanted, 2).is_empty(), "and the first still");
+    assert!(
+        read_back(&both_slot, &both_wanted, 6).len() >= 20,
+        "two at once"
+    );
+    assert!(
+        !read_back(&late_slot, &late_wanted, 2).is_empty(),
+        "and the first still"
+    );
     for feed in [feed, late, both] {
         feed.stop();
     }

@@ -1076,10 +1076,26 @@ mod tests {
         );
         assert!(rich.images.is_empty(), "a picture is not even decoded");
         assert!(rich.blocks.is_empty(), "nothing set apart");
-        let styles: Vec<_> = rich.spans.iter().map(|(range, style)| (&rich.text[range.clone()], *style)).collect();
-        assert!(styles.iter().all(|(_, style)| !style.strike && !style.code && style.color.is_none()));
-        assert!(styles.iter().any(|(text, style)| *text == "bold" && style.bold));
-        assert!(styles.iter().any(|(text, style)| *text == "under" && style.underline));
+        let styles: Vec<_> = rich
+            .spans
+            .iter()
+            .map(|(range, style)| (&rich.text[range.clone()], *style))
+            .collect();
+        assert!(
+            styles
+                .iter()
+                .all(|(_, style)| !style.strike && !style.code && style.color.is_none())
+        );
+        assert!(
+            styles
+                .iter()
+                .any(|(text, style)| *text == "bold" && style.bold)
+        );
+        assert!(
+            styles
+                .iter()
+                .any(|(text, style)| *text == "under" && style.underline)
+        );
         assert_eq!(rich.links.len(), 1);
     }
 

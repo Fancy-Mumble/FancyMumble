@@ -60,6 +60,10 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 # decoding all of it first: a photograph is shown far smaller than it is
 # taken (`src/pictures/scaled.rs`). One thread: what it reads is small.
 jpeg-decoder = { version = "0.3", default-features = false }
+# Reads a PNG a row at a time: one too large to decode whole is averaged
+# down as it is read (`src/pictures/streamed.rs`). The release `image`
+# already builds.
+png = "0.18"
 # Local time, for the clock beside a message and the rule between days.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # The resolver's name for somebody's address, on their sheet.

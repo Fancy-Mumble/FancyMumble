@@ -2,7 +2,9 @@
 //! what it takes from a parent, who it has from there, and whether it
 //! takes and passes on members: the web UI's `RoleMembers`.
 
-use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
+use gpui::{
+    AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px,
+};
 
 use super::super::Shell;
 use super::super::kit::{GroupTitle, MemberPicker, Reachable, TickBox};
@@ -24,19 +26,30 @@ fn suggestions(page: &RolesPage, typed: &str, chosen: &[u32]) -> Vec<(u32, Share
     page.accounts
         .iter()
         .filter(|account| !chosen.contains(&account.id))
-        .filter(|account| account.name.to_lowercase().contains(&typed) || account.id.to_string() == typed)
+        .filter(|account| {
+            account.name.to_lowercase().contains(&typed) || account.id.to_string() == typed
+        })
         .take(SUGGESTED)
         .map(|account| (account.id, account.name.clone()))
         .collect()
 }
 
 /// The tab.
-pub(super) fn render(page: &RolesPage, role: &AclGroup, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement {
+pub(super) fn render(
+    page: &RolesPage,
+    role: &AclGroup,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
     let Some(form) = page.form.as_ref() else {
         return div().into_any_element();
     };
     let locked = role.from_parent;
-    let named = |ids: &[u32]| ids.iter().map(|id| (*id, page.named(*id))).collect::<Vec<_>>();
+    let named = |ids: &[u32]| {
+        ids.iter()
+            .map(|id| (*id, page.named(*id)))
+            .collect::<Vec<_>>()
+    };
     let picker = |id: &'static str, among: Among, ids: &[u32], cx: &mut Context<Shell>| {
         let field = match among {
             Among::Members => form.add_member.clone(),
@@ -51,33 +64,40 @@ pub(super) fn render(page: &RolesPage, role: &AclGroup, theme: &Theme, cx: &mut 
                 Among::Members => t!("No explicit members"),
                 Among::Excluded => t!("No exclusions"),
             })
-            .on_remove(cx.listener(move |shell, id: &u32, _, cx| shell.take_from_role(among, *id, cx)))
+            .on_remove(
+                cx.listener(move |shell, id: &u32, _, cx| shell.take_from_role(among, *id, cx)),
+            )
             .on_pick(cx.listener(move |shell, id: &u32, _, cx| shell.pick_for_role(among, *id, cx)))
     };
     div()
         .max_w(px(640.0))
         .child(GroupTitle::new(t!("Members")))
         .child(picker("role-members", Among::Members, &role.added, cx))
-        .child(
-            GroupTitle::new(t!("Excluded members"))
-                .hint(t!("Users who should be removed from the inherited member set.")),
-        )
+        .child(GroupTitle::new(t!("Excluded members")).hint(t!(
+            "Users who should be removed from the inherited member set."
+        )))
         .child(picker("role-excluded", Among::Excluded, &role.removed, cx))
         .when(!role.inherited.is_empty(), |tab| {
             tab.child(GroupTitle::new(t!(
                 "Inherited members ({{count}})",
                 count = role.inherited.len()
             )))
-            .child(div().flex().flex_wrap().gap(px(4.0)).children(role.inherited.iter().map(|id| {
+            .child(
                 div()
-                    .px(px(9.0))
-                    .py(px(3.0))
-                    .rounded(theme.skin.radius_pill)
-                    .text_size(px(11.0))
-                    .bg(theme.c.card2)
-                    .text_color(theme.c.muted)
-                    .child(page.named(*id))
-            })))
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(4.0))
+                    .children(role.inherited.iter().map(|id| {
+                        div()
+                            .px(px(9.0))
+                            .py(px(3.0))
+                            .rounded(theme.skin.radius_pill)
+                            .text_size(px(11.0))
+                            .bg(theme.c.card2)
+                            .text_color(theme.c.muted)
+                            .child(page.named(*id))
+                    })),
+            )
         })
         .child(GroupTitle::new(t!("Inheritance")))
         .child(
@@ -85,7 +105,15 @@ pub(super) fn render(page: &RolesPage, role: &AclGroup, theme: &Theme, cx: &mut 
                 .flex()
                 .flex_col()
                 .gap(px(2.0))
-                .child(tick("role-inherit", t!("Inherit members from parent channels"), role.inherit, locked, true, theme, cx))
+                .child(tick(
+                    "role-inherit",
+                    t!("Inherit members from parent channels"),
+                    role.inherit,
+                    locked,
+                    true,
+                    theme,
+                    cx,
+                ))
                 .child(tick(
                     "role-inheritable",
                     t!("Allow child channels to inherit from this role"),

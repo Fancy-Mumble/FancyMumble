@@ -8,7 +8,6 @@
 //! The engine is not linked in yet. The view talks to an [`engine::Engine`],
 //! and until the engine is a crate of its own that is [`demo::DemoEngine`].
 
-
 mod assets;
 mod audit_query;
 mod away;
@@ -23,6 +22,7 @@ mod engine;
 mod formats;
 mod gif;
 mod hotkeys;
+mod inline_album;
 mod livery;
 mod markdown;
 mod marketplace;
@@ -31,11 +31,8 @@ mod page;
 mod paint;
 mod panics;
 mod paths;
-mod inline_album;
 mod picture;
 mod pictures;
-#[cfg(test)]
-mod tests_picture_memory;
 mod player;
 mod profile;
 mod profile_fields;
@@ -48,6 +45,8 @@ mod sound_check;
 mod sounds;
 mod startup;
 mod store;
+#[cfg(test)]
+mod tests_picture_memory;
 mod theme;
 mod tray;
 mod trim;
@@ -57,9 +56,7 @@ mod words;
 
 use std::sync::Arc;
 
-use gpui::{
-    App, AppContext, TitlebarOptions, WindowDecorations, WindowOptions, px, size,
-};
+use gpui::{App, AppContext, TitlebarOptions, WindowDecorations, WindowOptions, px, size};
 
 use theme::{ActiveTheme, Catalog, DEFAULT_THEME, Mode};
 use ui::Shell;
@@ -190,7 +187,11 @@ impl Launch {
         // Closing the main window ends the application; a window beside
         // it (a share popped out) only closes.
         cx.on_window_closed(|cx, _| {
-            if !cx.windows().iter().any(|window| window.downcast::<Shell>().is_some()) {
+            if !cx
+                .windows()
+                .iter()
+                .any(|window| window.downcast::<Shell>().is_some())
+            {
                 cx.quit();
             }
         })

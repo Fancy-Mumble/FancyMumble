@@ -77,10 +77,7 @@ pub(super) fn render(
                 .glyph_size(22.0)
                 .variant(Variant::Tonal)
                 .tip("Friends")
-                .on_click(cx.listener(|shell, _, _, cx| {
-                    shell.panels.friends.open = true;
-                    cx.notify();
-                })),
+                .on_click(cx.listener(|shell, _, _, cx| shell.show_friends(cx))),
         )
         .child(rule(theme))
         // A pixel closer than the rest, as the web UI's list sets them.

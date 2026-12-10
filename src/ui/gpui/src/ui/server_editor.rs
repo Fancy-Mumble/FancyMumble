@@ -169,7 +169,13 @@ impl Shell {
                 // A new server starts with the display name, as the web
                 // UI's connect form starts with its `defaultUsername`.
                 existing.as_ref().map_or_else(
-                    || self.panels.settings.display_name.clone().unwrap_or_default(),
+                    || {
+                        self.panels
+                            .settings
+                            .display_name
+                            .clone()
+                            .unwrap_or_default()
+                    },
                     |existing| existing.username.to_string(),
                 ),
                 cx,

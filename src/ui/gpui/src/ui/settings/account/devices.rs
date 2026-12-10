@@ -63,7 +63,9 @@ impl Standing {
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 /// The devices in the order they are listed.
@@ -149,7 +151,13 @@ fn card(
             div()
                 .flex_1()
                 .min_w_0()
-                .child(div().truncate().text_size(px(12.5)).font_weight(EMPHASIS).child(name))
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(12.5))
+                        .font_weight(EMPHASIS)
+                        .child(name),
+                )
                 .child(
                     div()
                         .text_size(px(11.5))
@@ -196,7 +204,9 @@ fn renaming(
     theme: &Theme,
     cx: &mut Context<Shell>,
 ) -> Div {
-    let typed = AccountPage::typed(&page.fields.device, cx).trim().to_owned();
+    let typed = AccountPage::typed(&page.fields.device, cx)
+        .trim()
+        .to_owned();
     let on = !page.busy() && !typed.is_empty() && typed != device.name;
     div()
         .mt(px(10.0))
@@ -266,7 +276,12 @@ fn signing_out(
 }
 
 /// The offer of the account to a new device, or the way to make one.
-fn linking(page: &AccountPage, account: &AccountSettings, theme: &Theme, cx: &mut Context<Shell>) -> Div {
+fn linking(
+    page: &AccountPage,
+    account: &AccountSettings,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> Div {
     let state = match &page.offer {
         Some(offer) => offered(offer, linked(Some(account), &offer.link), theme, cx),
         None => div().flex().child(gated(
@@ -286,10 +301,13 @@ fn linking(page: &AccountPage, account: &AccountSettings, theme: &Theme, cx: &mu
                 .map(|why| Banner::new(Note::Danger).child(why)),
         )
         .when(page.offer_expired, |linking| {
-            linking.child(note(
-                t!("The link expired. Start again if you still want to link a device."),
-                theme,
-            ).mt(px(6.0)))
+            linking.child(
+                note(
+                    t!("The link expired. Start again if you still want to link a device."),
+                    theme,
+                )
+                .mt(px(6.0)),
+            )
         })
 }
 
@@ -338,18 +356,20 @@ fn offered(offer: &Offer, done: bool, theme: &Theme, cx: &mut Context<Shell>) ->
                 "Anyone with this link can sign in as you for the next ten minutes. Only open it on your own devices."
             )))
     };
-    div().debug_selector(|| "account-link-panel".to_owned()).child(
-        Card::new().child(body).child(
-            div().mt(px(10.0)).flex().justify_end().child(
-                Button::new(
-                    "account-link-close",
-                    if done { t!("Done") } else { t!("Cancel") },
-                )
-                .size(Size::Compact)
-                .on_click(cx.listener(|shell, _, _, cx| shell.close_offer(cx))),
+    div()
+        .debug_selector(|| "account-link-panel".to_owned())
+        .child(
+            Card::new().child(body).child(
+                div().mt(px(10.0)).flex().justify_end().child(
+                    Button::new(
+                        "account-link-close",
+                        if done { t!("Done") } else { t!("Cancel") },
+                    )
+                    .size(Size::Compact)
+                    .on_click(cx.listener(|shell, _, _, cx| shell.close_offer(cx))),
+                ),
             ),
-        ),
-    )
+        )
 }
 
 impl Shell {

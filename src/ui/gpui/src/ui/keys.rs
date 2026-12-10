@@ -55,7 +55,6 @@ actions!(
     ]
 );
 
-
 /// Bind the keys, at their defaults. What they do is said by [`act_on`],
 /// once there is a window for them to act on.
 pub(crate) fn bind(cx: &mut App) {

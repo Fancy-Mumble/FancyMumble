@@ -20,7 +20,7 @@ const OVERLAY: &str = "overlay";
 /// The stage menu's entries, as they are numbered for another's share and
 /// for one's own.
 const POP_OUT: &str = "stage-menu-7";
-const SHOW_OVERLAY: &str = "stage-menu-7";
+const SHOW_OVERLAY: &str = "stage-menu-9";
 
 fn aside(shell: &Entity<Shell>, name: &str, cx: &mut VisualTestContext) -> Option<AnyWindowHandle> {
     shell.read_with(cx, |shell, _| shell.chrome.asides.window(name))

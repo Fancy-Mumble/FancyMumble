@@ -81,7 +81,10 @@ impl DemoEngine {
         self.share(
             Conversation::Channel(super::LOUNGE),
             String::new(),
-            file.split(';').filter(|one| !one.is_empty()).map(Into::into).collect(),
+            file.split(';')
+                .filter(|one| !one.is_empty())
+                .map(Into::into)
+                .collect(),
             ShareAs {
                 reach: Reach::Link,
                 lasts: Lasts::Week,
@@ -114,7 +117,11 @@ impl DemoEngine {
     /// Have the demo server allow `sharing` of a shared file.
     #[cfg(test)]
     pub(crate) fn allow_sharing(&self, sharing: crate::engine::FileSharing) {
-        *self.wire.sharing.lock().unwrap_or_else(PoisonError::into_inner) = sharing;
+        *self
+            .wire
+            .sharing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = sharing;
     }
 
     /// Keep `file` under `key`, as the server keeps a shared file.

@@ -149,10 +149,9 @@ impl Shell {
             .map(|(index, _)| index)
             .collect();
         for index in showing {
-            let row = self
-                .row_model
-                .iter()
-                .position(|row| matches!(row, super::conversation::Row::Message(at) if *at == index));
+            let row = self.row_model.iter().position(
+                |row| matches!(row, super::conversation::Row::Message(at) if *at == index),
+            );
             if let Some(row) = row {
                 self.rows.splice(row..row + 1, 1);
             }

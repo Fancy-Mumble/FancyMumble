@@ -114,13 +114,22 @@ pub(crate) enum Heard {
     /// How the local user's own share stands.
     Broadcast(Standing),
     /// How the viewer of `session`'s share stands.
-    Watch { session: Session, standing: Standing },
+    Watch {
+        session: Session,
+        standing: Standing,
+    },
 }
 
 /// A share to start.
 #[derive(Debug, Clone)]
 pub(crate) struct Start {
-    #[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+    #[cfg_attr(
+        target_os = "android",
+        expect(
+            dead_code,
+            reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+        )
+    )]
     /// The server it is on: its signalling goes there, whatever is on
     /// screen later.
     pub server: Option<SharedString>,
@@ -131,7 +140,13 @@ pub(crate) struct Start {
 /// A share to watch, and where its frames go.
 #[derive(Debug, Clone)]
 pub(crate) struct Watch {
-    #[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+    #[cfg_attr(
+        target_os = "android",
+        expect(
+            dead_code,
+            reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+        )
+    )]
     pub server: Option<SharedString>,
     pub session: Session,
     /// The local user's own share (its preview), or their account's on
@@ -148,7 +163,13 @@ pub(crate) struct Watch {
 /// One track of a watched share, and where its frames go.
 #[derive(Debug, Clone)]
 pub(crate) struct WatchTrack {
-    #[cfg_attr(target_os = "android", expect(dead_code, reason = "what uses it is not built on Android, where share/real_absent.rs stands in"))]
+    #[cfg_attr(
+        target_os = "android",
+        expect(
+            dead_code,
+            reason = "what uses it is not built on Android, where share/real_absent.rs stands in"
+        )
+    )]
     pub mid: String,
     pub wanted: Arc<Wanted>,
     pub slot: FrameSlot,

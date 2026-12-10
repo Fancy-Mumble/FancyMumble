@@ -196,8 +196,9 @@ pub(super) fn render(
                              registration belongs to it. Export one to use it on \
                              another machine; an exported file holds its private key.",
         ))
-        .child(
-            crate::ui::kit::ScrollArea::div("certificate-list", div()
+        .child(crate::ui::kit::ScrollArea::div(
+            "certificate-list",
+            div()
                 .id("certificate-list")
                 .flex_1()
                 .min_h_0()
@@ -222,8 +223,8 @@ pub(super) fn render(
                         .iter()
                         .enumerate()
                         .map(|(at, label)| row(shell, at, label, theme, cx)),
-                )),
-        )
+                ),
+        ))
         .child(
             div()
                 .flex()

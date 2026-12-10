@@ -30,7 +30,10 @@ pub(crate) fn ensure(app_id: &str) {
         return;
     };
     let name = format!("{app_id}.desktop");
-    if system_dirs(&env).iter().any(|dir| dir.join("applications").join(&name).exists()) {
+    if system_dirs(&env)
+        .iter()
+        .any(|dir| dir.join("applications").join(&name).exists())
+    {
         return;
     }
     let exe = match std::env::current_exe() {
@@ -42,14 +45,20 @@ pub(crate) fn ensure(app_id: &str) {
     };
     let entry_path = home.join("applications").join(&name);
     let existing = std::fs::read_to_string(&entry_path).ok();
-    if existing.as_deref().is_some_and(|text| !text.lines().any(|line| line == MARK)) {
+    if existing
+        .as_deref()
+        .is_some_and(|text| !text.lines().any(|line| line == MARK))
+    {
         return;
     }
     let icon_path = home.join(format!("icons/hicolor/128x128/apps/{app_id}.png"));
     let entry = entry(app_id, &exe);
     for (path, contents) in [(&icon_path, APP_ICON), (&entry_path, entry.as_bytes())] {
         if let Err(error) = write_if_changed(path, contents) {
-            eprintln!("the desktop entry is not written: {}: {error}", path.display());
+            eprintln!(
+                "the desktop entry is not written: {}: {error}",
+                path.display()
+            );
             return;
         }
     }
@@ -65,7 +74,9 @@ fn data_home(env: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf
 /// `$XDG_DATA_DIRS`, else what the specification says it defaults to.
 fn system_dirs(env: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> Vec<PathBuf> {
     let dirs = env("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    std::env::split_paths(&dirs).filter(|dir| dir.is_absolute()).collect()
+    std::env::split_paths(&dirs)
+        .filter(|dir| dir.is_absolute())
+        .collect()
 }
 
 /// The entry's text.
@@ -129,7 +140,10 @@ mod tests {
     fn the_entry_names_the_icon_after_the_app_id_and_carries_the_mark() {
         let text = entry("fancy-mumble", Path::new("/usr/bin/fancy-gpui"));
         assert!(text.lines().any(|line| line == "Icon=fancy-mumble"));
-        assert!(text.lines().any(|line| line == "Exec=\"/usr/bin/fancy-gpui\""));
+        assert!(
+            text.lines()
+                .any(|line| line == "Exec=\"/usr/bin/fancy-gpui\"")
+        );
         assert!(text.lines().any(|line| line == MARK));
     }
 

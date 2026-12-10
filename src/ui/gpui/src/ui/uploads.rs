@@ -13,7 +13,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use gpui::{Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px, relative};
+use gpui::{
+    AnimationExt as _, Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*,
+    px, relative,
+};
 
 use super::Shell;
 use super::kit::{Corner, IconButton};
@@ -44,7 +47,9 @@ impl Upload {
     fn percent(&self) -> u64 {
         match self.sent {
             // Rounded, as the web UI's `Math.round`.
-            Some((bytes, of)) if of > 0 => (bytes.saturating_mul(100).saturating_add(of / 2) / of).min(99),
+            Some((bytes, of)) if of > 0 => {
+                (bytes.saturating_mul(100).saturating_add(of / 2) / of).min(99)
+            }
             _ => 0,
         }
     }
@@ -99,7 +104,10 @@ pub(super) struct Sending {
 impl Shell {
     /// Whether a file is still going up: nothing more is sent until it is.
     pub(super) fn uploading(&self) -> bool {
-        self.panels.uploads.iter().any(|upload| upload.failed.is_none())
+        self.panels
+            .uploads
+            .iter()
+            .any(|upload| upload.failed.is_none())
     }
 
     /// Give each of `files` a row, as one batch, and the id its upload is
@@ -130,7 +138,12 @@ impl Shell {
 
     /// What became of the file going up under `id`.
     pub(super) fn uploaded(&mut self, id: &str, now: Uploaded, cx: &mut Context<Self>) {
-        let Some(at) = self.panels.uploads.iter().position(|upload| upload.id == id) else {
+        let Some(at) = self
+            .panels
+            .uploads
+            .iter()
+            .position(|upload| upload.id == id)
+        else {
             return;
         };
         match now {
@@ -146,7 +159,12 @@ impl Shell {
                     index += 1;
                     !(earlier && upload.batch == batch && upload.failed.is_none())
                 });
-                if let Some(upload) = self.panels.uploads.iter_mut().find(|upload| upload.id == id) {
+                if let Some(upload) = self
+                    .panels
+                    .uploads
+                    .iter_mut()
+                    .find(|upload| upload.id == id)
+                {
                     // Timed from its own first piece when it was waiting
                     // behind others.
                     if upload.sent.is_none() && behind {
@@ -167,7 +185,12 @@ impl Shell {
 
     /// Stop the file going up under `id`, or take its failure away.
     fn stop_upload(&mut self, id: &SharedString, cx: &mut Context<Self>) {
-        if let Some(at) = self.panels.uploads.iter().position(|upload| upload.id == *id) {
+        if let Some(at) = self
+            .panels
+            .uploads
+            .iter()
+            .position(|upload| upload.id == *id)
+        {
             let upload = self.panels.uploads.remove(at);
             if upload.failed.is_none() {
                 self.engine.cancel_upload(upload.id);
@@ -213,6 +236,7 @@ fn row(
 ) -> impl IntoElement + use<> {
     let id = upload.id.clone();
     let failed = upload.failed.is_some();
+    let preparing = !failed && upload.sent.is_none();
     let line = match &upload.failed {
         Some(why) if why.is_empty() => t!("Upload failed"),
         Some(why) => why.clone(),
@@ -264,23 +288,44 @@ fn row(
                         .rounded(px(2.0))
                         .overflow_hidden()
                         .bg(theme.c.card2)
-                        .child(
+                        .child(if preparing {
+                            // Nothing has gone yet, so there is no share
+                            // of it to show: a piece of the bar runs along
+                            // it instead, to say it is being worked on.
+                            div()
+                                .debug_selector({
+                                    let id = id.clone();
+                                    move || format!("upload-preparing-{id}")
+                                })
+                                .h_full()
+                                .w(relative(0.3))
+                                .rounded(px(2.0))
+                                .bg(theme.c.accent)
+                                .with_animation(
+                                    ("upload-preparing", place),
+                                    gpui::Animation::new(std::time::Duration::from_millis(1100))
+                                        .repeat(),
+                                    |bar, delta| bar.ml(relative(delta * 1.3 - 0.3)),
+                                )
+                                .into_any_element()
+                        } else {
                             div()
                                 .h_full()
                                 .w(relative(done))
                                 .rounded(px(2.0))
-                                .bg(if failed { theme.c.bad } else { theme.c.accent }),
-                        ),
+                                .bg(if failed { theme.c.bad } else { theme.c.accent })
+                                .into_any_element()
+                        }),
                 ),
         )
         .child(
             div().ml_auto().child(
                 IconButton::at("upload-cancel", place, "x")
-                .size(20.0)
-                .glyph_size(10.0)
-                .corner(Corner::Small)
-                .tip(t!("Cancel upload of {{filename}}", filename = name))
-                .on_click(cx.listener(move |shell, _, _, cx| shell.stop_upload(&id, cx))),
+                    .size(20.0)
+                    .glyph_size(10.0)
+                    .corner(Corner::Small)
+                    .tip(t!("Cancel upload of {{filename}}", filename = name))
+                    .on_click(cx.listener(move |shell, _, _, cx| shell.stop_upload(&id, cx))),
             ),
         )
 }
@@ -311,7 +356,10 @@ pub(super) fn render(
     if shown.is_empty() {
         return None;
     }
-    let mut rows = div().debug_selector(|| "uploads".to_owned()).flex().flex_col();
+    let mut rows = div()
+        .debug_selector(|| "uploads".to_owned())
+        .flex()
+        .flex_col();
     for (at, upload) in shown.into_iter().enumerate() {
         if at > 0 {
             // Lighter than the tray's own edge, and inset from it.

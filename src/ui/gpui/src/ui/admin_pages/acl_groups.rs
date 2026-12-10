@@ -19,13 +19,24 @@ use crate::theme::Theme;
 use crate::words::t;
 
 /// The tab.
-pub(super) fn render(page: &AclPage, acl: &Acl, users: &[User], theme: &Theme, cx: &mut Context<Shell>) -> AnyElement {
+pub(super) fn render(
+    page: &AclPage,
+    acl: &Acl,
+    users: &[User],
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
     let head = div()
         .mb(px(10.0))
         .flex()
         .items_center()
         .justify_between()
-        .child(div().text_size(px(12.5)).font_weight(gpui::FontWeight::SEMIBOLD).child(t!("Groups")))
+        .child(
+            div()
+                .text_size(px(12.5))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .child(t!("Groups")),
+        )
         .child(
             Button::new("acl-add-group", t!("+ Add Group"))
                 .emphasis(Emphasis::Outlined)
@@ -39,7 +50,12 @@ pub(super) fn render(page: &AclPage, acl: &Acl, users: &[User], theme: &Theme, c
             .flex()
             .flex_col()
             .gap(px(6.0))
-            .children(acl.groups.iter().enumerate().map(|(at, group)| card(page, at, group, users, theme, cx)))
+            .children(
+                acl.groups
+                    .iter()
+                    .enumerate()
+                    .map(|(at, group)| card(page, at, group, users, theme, cx)),
+            )
             .into_any_element()
     };
     div().child(head).child(body).into_any_element()
@@ -99,11 +115,23 @@ fn chips(
                 .text_color(theme.c.muted)
                 .child(heading),
         )
-        .child(div().mt(px(5.0)).flex().flex_wrap().gap(px(4.0)).children(chips.collect::<Vec<_>>()))
+        .child(
+            div()
+                .mt(px(5.0))
+                .flex()
+                .flex_wrap()
+                .gap(px(4.0))
+                .children(chips.collect::<Vec<_>>()),
+        )
 }
 
 /// The field and button that add somebody to a group's list.
-fn entry(at: usize, among: Among, field: gpui::Entity<super::super::text_input::TextInput>, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
+fn entry(
+    at: usize,
+    among: Among,
+    field: gpui::Entity<super::super::text_input::TextInput>,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement + use<> {
     let (id, says) = match among {
         Among::Added => ("acl-group-add", t!("Add")),
         Among::Removed => ("acl-group-exclude", t!("Exclude")),
@@ -112,19 +140,33 @@ fn entry(at: usize, among: Among, field: gpui::Entity<super::super::text_input::
         .mt(px(7.0))
         .flex()
         .gap(px(6.0))
-        .child(div().flex_1().child(TextBox::new(field).named(format!("{id}-{at}"))))
+        .child(
+            div()
+                .flex_1()
+                .child(TextBox::new(field).named(format!("{id}-{at}"))),
+        )
         .child(
             Button::new(id, says)
                 .selector(format!("{id}-button-{at}"))
                 .emphasis(Emphasis::Outlined)
                 .size(Size::Compact)
                 .height(36.0)
-                .on_click(cx.listener(move |shell, _, _, cx| shell.add_to_acl_group(at, among, cx))),
+                .on_click(
+                    cx.listener(move |shell, _, _, cx| shell.add_to_acl_group(at, among, cx)),
+                ),
         )
 }
 
 /// A tick box and its words: whether a group takes or passes on members.
-fn tick(id: SharedString, says: SharedString, on: bool, locked: bool, at: usize, inherit: bool, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
+fn tick(
+    id: SharedString,
+    says: SharedString,
+    on: bool,
+    locked: bool,
+    at: usize,
+    inherit: bool,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement + use<> {
     let selector = id.clone();
     let row = div()
         .id(ElementId::Name(id.clone()))
@@ -135,19 +177,20 @@ fn tick(id: SharedString, says: SharedString, on: bool, locked: bool, at: usize,
         .text_size(px(11.5))
         .when(locked, |row| row.opacity(0.5))
         .when(!locked, |row| {
-            row.cursor_pointer().on_click(cx.listener(move |shell, _, _, cx| {
-                shell.change_acl_group(
-                    at,
-                    |group| {
-                        if inherit {
-                            group.inherit = !on;
-                        } else {
-                            group.inheritable = !on;
-                        }
-                    },
-                    cx,
-                );
-            }))
+            row.cursor_pointer()
+                .on_click(cx.listener(move |shell, _, _, cx| {
+                    shell.change_acl_group(
+                        at,
+                        |group| {
+                            if inherit {
+                                group.inherit = !on;
+                            } else {
+                                group.inheritable = !on;
+                            }
+                        },
+                        cx,
+                    );
+                }))
         })
         .child(TickBox::new(on))
         .child(says);
@@ -155,7 +198,14 @@ fn tick(id: SharedString, says: SharedString, on: bool, locked: bool, at: usize,
 }
 
 /// One group's card.
-fn card(page: &AclPage, at: usize, group: &AclGroup, users: &[User], theme: &Theme, cx: &mut Context<Shell>) -> AnyElement {
+fn card(
+    page: &AclPage,
+    at: usize,
+    group: &AclGroup,
+    users: &[User],
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
     let locked = group.from_parent;
     let Some(fields) = page.groups.get(at) else {
         return div().into_any_element();
@@ -164,16 +214,27 @@ fn card(page: &AclPage, at: usize, group: &AclGroup, users: &[User], theme: &The
         .flex()
         .items_center()
         .gap(px(8.0))
-        .child(div().flex_1().child(TextBox::new(fields.name.clone()).named(format!("acl-group-name-{at}"))))
+        .child(
+            div()
+                .flex_1()
+                .child(TextBox::new(fields.name.clone()).named(format!("acl-group-name-{at}"))),
+        )
         .map(|row| {
             if locked {
-                row.child(div().text_size(px(10.5)).text_color(theme.c.dim).child(t!("Inherit")))
+                row.child(
+                    div()
+                        .text_size(px(10.5))
+                        .text_color(theme.c.dim)
+                        .child(t!("Inherit")),
+                )
             } else {
                 row.child(
                     IconButton::at("acl-group-remove", at, "x")
                         .size(24.0)
                         .glyph_size(12.0)
-                        .on_click(cx.listener(move |shell, _, _, cx| shell.remove_acl_group(at, cx))),
+                        .on_click(
+                            cx.listener(move |shell, _, _, cx| shell.remove_acl_group(at, cx)),
+                        ),
                 )
             }
         });
@@ -186,7 +247,15 @@ fn card(page: &AclPage, at: usize, group: &AclGroup, users: &[User], theme: &The
                 .flex()
                 .flex_wrap()
                 .gap(px(16.0))
-                .child(tick(format!("acl-group-inherit-{at}").into(), t!("Inherit"), group.inherit, locked, at, true, cx))
+                .child(tick(
+                    format!("acl-group-inherit-{at}").into(),
+                    t!("Inherit"),
+                    group.inherit,
+                    locked,
+                    at,
+                    true,
+                    cx,
+                ))
                 .child(tick(
                     format!("acl-group-inheritable-{at}").into(),
                     t!("Inheritable"),
@@ -198,12 +267,40 @@ fn card(page: &AclPage, at: usize, group: &AclGroup, users: &[User], theme: &The
                 )),
         )
         .when(!group.inherited.is_empty(), |card| {
-            card.child(chips(page, at, None, &group.inherited, t!("Inherited members"), users, cx))
+            card.child(chips(
+                page,
+                at,
+                None,
+                &group.inherited,
+                t!("Inherited members"),
+                users,
+                cx,
+            ))
         })
-        .child(chips(page, at, (!locked).then_some(Among::Added), &group.added, t!("Members to add"), users, cx))
-        .when(!locked, |card| card.child(entry(at, Among::Added, fields.add.clone(), cx)))
-        .child(chips(page, at, (!locked).then_some(Among::Removed), &group.removed, t!("Members to remove"), users, cx))
-        .when(!locked, |card| card.child(entry(at, Among::Removed, fields.exclude.clone(), cx)));
+        .child(chips(
+            page,
+            at,
+            (!locked).then_some(Among::Added),
+            &group.added,
+            t!("Members to add"),
+            users,
+            cx,
+        ))
+        .when(!locked, |card| {
+            card.child(entry(at, Among::Added, fields.add.clone(), cx))
+        })
+        .child(chips(
+            page,
+            at,
+            (!locked).then_some(Among::Removed),
+            &group.removed,
+            t!("Members to remove"),
+            users,
+            cx,
+        ))
+        .when(!locked, |card| {
+            card.child(entry(at, Among::Removed, fields.exclude.clone(), cx))
+        });
     div().id(("acl-group", at)).child(card).into_any_element()
 }
 
@@ -219,10 +316,20 @@ pub(super) fn access(page: &AclPage, acl: &Acl, users: &[User], theme: &Theme) -
             .flex()
             .items_center()
             .gap(px(8.0))
-            .child(div().size(px(8.0)).rounded_full().bg(if on { theme.c.ok } else { theme.c.dim }))
+            .child(
+                div()
+                    .size(px(8.0))
+                    .rounded_full()
+                    .bg(if on { theme.c.ok } else { theme.c.dim }),
+            )
             .child(div().text_size(px(12.0)).child(page.named(id, users)))
             .when(hinted && on, |row| {
-                row.child(div().text_size(px(10.5)).text_color(theme.c.dim).child(t!("online")))
+                row.child(
+                    div()
+                        .text_size(px(10.5))
+                        .text_color(theme.c.dim)
+                        .child(t!("online")),
+                )
             })
     };
     let mut granted = access.granted.clone();
@@ -232,17 +339,31 @@ pub(super) fn access(page: &AclPage, acl: &Acl, users: &[User], theme: &Theme) -
             tab.child(
                 div()
                     .debug_selector(|| "acl-access-everybody".to_owned())
-                    .child(Card::new().text_size(px(12.5)).child(t!("All users have access to this channel."))),
+                    .child(
+                        Card::new()
+                            .text_size(px(12.5))
+                            .child(t!("All users have access to this channel.")),
+                    ),
             )
         })
         .when(!access.everybody && access.registered, |tab| {
-            tab.child(Card::new().text_size(px(12.5)).child(t!("All registered users have access to this channel.")))
+            tab.child(
+                Card::new()
+                    .text_size(px(12.5))
+                    .child(t!("All registered users have access to this channel.")),
+            )
         })
         .when(!granted.is_empty(), |tab| {
             tab.child(
                 div()
                     .mt(px(12.0))
-                    .child(div().mb(px(5.0)).text_size(px(12.0)).font_weight(gpui::FontWeight::SEMIBOLD).child(t!("Users with access")))
+                    .child(
+                        div()
+                            .mb(px(5.0))
+                            .text_size(px(12.0))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child(t!("Users with access")),
+                    )
                     .children(granted.iter().map(|id| person(*id, true))),
             )
         })
@@ -258,14 +379,21 @@ pub(super) fn access(page: &AclPage, acl: &Acl, users: &[User], theme: &Theme) -
                 )
                 .map(|block| {
                     if members.is_empty() {
-                        block.child(div().text_size(px(11.5)).text_color(theme.c.dim).child(SharedString::new_static("—")))
+                        block.child(
+                            div()
+                                .text_size(px(11.5))
+                                .text_color(theme.c.dim)
+                                .child(SharedString::new_static("—")),
+                        )
                     } else {
                         block.children(members.iter().map(|id| person(*id, false)))
                     }
                 })
         }))
         .when(access.nobody(), |tab| {
-            tab.child(Empty::new(t!("No specific users are granted access; access is inherited from parent ACLs.")))
+            tab.child(Empty::new(t!(
+                "No specific users are granted access; access is inherited from parent ACLs."
+            )))
         })
         .into_any_element()
 }

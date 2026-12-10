@@ -7,10 +7,13 @@
 //! state each time, so it says who is talking now and not who was when it
 //! opened.
 
+use std::sync::Arc;
+
 use gpui::{
     AnyElement, Context, Div, Hsla, IntoElement, ParentElement, Pixels, Point, SharedString,
     Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
 };
+use mumble_tauri_lib::engine_api::about::Migration;
 
 use super::about_view::{self, Drawing};
 use super::conversation::{DrawnBody, Place, words_as};
@@ -18,7 +21,7 @@ use super::kit::{Avatar, Button, Faded, IconButton, Size, Slider, Variant, icon,
 use super::widgets::{EMPHASIS, opaque};
 use super::{Info, Shell};
 use crate::engine::{Session, Subject, User};
-use crate::profile::Said;
+use crate::profile::{Said, Shown};
 use crate::theme::Theme;
 use crate::words::t;
 
@@ -29,19 +32,86 @@ pub(super) struct Written {
     pub(super) said: Said,
     pub(super) page: Option<mumble_tauri_lib::engine_api::about::PageRef>,
     pub(super) scroll: gpui::ScrollHandle,
+    /// A profile of the older format with pictures in it, read as blocks
+    /// with its pictures whole, once that is done; the card then draws it
+    /// as the web UI does, pictures and all, instead of its words.
+    pub(super) older: Option<Arc<Shown>>,
 }
 
 /// Read a user's `comment` into `info`: what they wrote, as the card draws
-/// it, and as the sheet of what the server knows shows it. The comment, its
-/// pictures above all, is not kept.
+/// it, and as the sheet of what the server knows shows it. The comment is
+/// not kept: the pictures of one of the older format are read apart, by
+/// [`Shell::read_older_pictures`].
 pub(super) fn read_comment(info: &mut Info, comment: &str) {
     let (said, page) = Said::of(comment);
-    info.body = Some(std::sync::Arc::new(DrawnBody::of_words(said.words())));
+    info.body = Some(Arc::new(DrawnBody::of_words(said.words())));
     info.written = Written {
         said,
         page,
         scroll: gpui::ScrollHandle::new(),
+        older: None,
     };
+}
+
+impl Shell {
+    /// `subject`'s card shows a profile of the older format: if `comment`
+    /// has pictures pasted in, read it as blocks on another thread and
+    /// draw that in place of its words.
+    pub(super) fn read_older_pictures(
+        &self,
+        subject: Subject,
+        comment: SharedString,
+        cx: &mut Context<Self>,
+    ) {
+        let older = move |info: &Info| {
+            info.subject == subject && matches!(info.written.said, Said::Older { .. })
+        };
+        if !self.info.as_ref().is_some_and(older) {
+            return;
+        }
+        let read = cx.background_executor().spawn(async move {
+            let Migration {
+                mut about,
+                embedded,
+            } = Migration::read(&comment);
+            drop(comment);
+            if embedded.is_empty() {
+                return None;
+            }
+            // Each picture whole, not a thumbnail made to be stored: it is
+            // scaled to the room it is drawn in, as every tile is. Its
+            // shape is read from its header, for the tile's.
+            let thumbs = about
+                .pictures_mut()
+                .zip(embedded)
+                .map(|(picture, embedded)| {
+                    if let Ok((width, height)) =
+                        image::ImageReader::new(std::io::Cursor::new(&embedded.bytes))
+                            .with_guessed_format()
+                            .map_err(image::ImageError::IoError)
+                            .and_then(image::ImageReader::into_dimensions)
+                    {
+                        picture.width = width;
+                        picture.height = height;
+                    }
+                    crate::picture::picture(embedded.bytes).map(Arc::new)
+                })
+                .collect();
+            Some(Arc::new(Shown { about, thumbs }))
+        });
+        cx.spawn(async move |shell, cx| {
+            let Some(shown) = read.await else {
+                return;
+            };
+            let _ = shell.update(cx, |shell, cx| {
+                if let Some(info) = shell.info.as_mut().filter(|info| older(info)) {
+                    info.written.older = Some(shown);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
 }
 
 /// The card's measures, as the web UI's shared card has them.
@@ -679,7 +749,8 @@ impl Card<'_> {
 
     /// What they wrote about themselves, in a room of its own that scrolls
     /// and fades where there is more: its blocks, or for a profile of the
-    /// older format only its basic words. Nothing in it is fetched.
+    /// older format its basic words until its pictures are read. Nothing in
+    /// it is fetched.
     fn about(&self, cx: &mut Context<Shell>) -> Option<AnyElement> {
         let written = &self.info.written;
         let viewer = cx.entity().downgrade();
@@ -689,21 +760,21 @@ impl Card<'_> {
             .text_size(px(12.0))
             .line_height(px(18.0))
             .text_color(self.ink.muted);
-        let area = match &written.said {
-            Said::Nothing => return None,
-            Said::About(shown) => {
-                let drawing = Drawing {
-                    name: "card-about",
-                    room: WIDTH - 40.0,
-                    ink: self.ink.muted,
-                    link: self.ink.accent,
-                    line: self.ink.line,
-                    theme: self.theme,
-                    viewer: &viewer,
-                };
+        let drawing = Drawing {
+            name: "card-about",
+            room: WIDTH - 40.0,
+            ink: self.ink.muted,
+            link: self.ink.accent,
+            line: self.ink.line,
+            theme: self.theme,
+            viewer: &viewer,
+        };
+        let area = match (&written.said, &written.older) {
+            (Said::Nothing, _) => return None,
+            (Said::About(shown), _) | (Said::Older { .. }, Some(shown)) => {
                 area.children(about_view::blocks(shown, drawing, cx))
             }
-            Said::Older { words, .. } => area.children(words_as(
+            (Said::Older { words, .. }, None) => area.children(words_as(
                 ("card-older", 0_usize),
                 words,
                 (None, Some(&viewer)),
@@ -714,9 +785,11 @@ impl Card<'_> {
         Some(area.into_any_element())
     }
 
-    /// The quiet line under a profile of the older format.
+    /// The quiet line under a profile of the older format, while only its
+    /// words are drawn.
     fn older_line(&self) -> Option<impl IntoElement + use<>> {
-        self.info.written.said.is_older().then(|| {
+        let written = &self.info.written;
+        (written.said.is_older() && written.older.is_none()).then(|| {
             div()
                 .debug_selector(|| "card-older-format".to_owned())
                 .mt(px(6.0))

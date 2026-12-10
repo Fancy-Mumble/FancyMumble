@@ -482,7 +482,8 @@ fn grid(browser: &Browser, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement
         .h(px(tall.min(GRID_MOST)))
         .px(px(INSET))
         .pt(px(INSET));
-    super::super::kit::ScrollArea::uniform("gif-rows", Some(&browser.scroll), rows).into_any_element()
+    super::super::kit::ScrollArea::uniform("gif-rows", Some(&browser.scroll), rows)
+        .into_any_element()
 }
 
 /// The foot: how a GIF is sent, and who found it.

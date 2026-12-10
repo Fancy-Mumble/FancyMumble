@@ -116,7 +116,10 @@ impl WhisperBinding {
 
     /// Who it reaches against `roster`; none where it reaches nobody, which
     /// sends nothing at all rather than to the channel.
-    pub(crate) fn reach(&self, roster: &Roster<'_>) -> Option<mumble_tauri_lib::engine_api::whisper::WhisperReach> {
+    pub(crate) fn reach(
+        &self,
+        roster: &Roster<'_>,
+    ) -> Option<mumble_tauri_lib::engine_api::whisper::WhisperReach> {
         use mumble_tauri_lib::engine_api::whisper::WhisperReach;
         let group = self
             .group
@@ -169,7 +172,11 @@ mod tests {
 
     fn roster() -> Roster<'static> {
         Roster {
-            people: vec![(2, "Rin", Some("abc")), (3, "Rin", None), (4, "Flora", Some("def"))],
+            people: vec![
+                (2, "Rin", Some("abc")),
+                (3, "Rin", None),
+                (4, "Flora", Some("def")),
+            ],
             channels: vec![0, 1, 2],
             current: Some(1),
         }
@@ -179,13 +186,25 @@ mod tests {
     fn people_are_found_by_certificate_and_only_without_one_by_name() {
         let mut target = WhisperBinding::new("a".into(), "Team".into());
         target.users = vec![
-            WhisperUser { name: "Somebody".into(), hash: Some("abc".into()) },
-            WhisperUser { name: "Flora".into(), hash: None },
+            WhisperUser {
+                name: "Somebody".into(),
+                hash: Some("abc".into()),
+            },
+            WhisperUser {
+                name: "Flora".into(),
+                hash: None,
+            },
         ];
         let reach = target.reach(&roster()).expect("somebody");
         assert_eq!(reach.sessions, [2, 4]);
-        target.users = vec![WhisperUser { name: "Rin".into(), hash: Some("gone".into()) }];
-        assert!(target.reach(&roster()).is_none(), "reaches nobody: sends nothing");
+        target.users = vec![WhisperUser {
+            name: "Rin".into(),
+            hash: Some("gone".into()),
+        }];
+        assert!(
+            target.reach(&roster()).is_none(),
+            "reaches nobody: sends nothing"
+        );
     }
 
     #[test]
@@ -196,7 +215,10 @@ mod tests {
         target.links = true;
         target.group = Some(" admin ".into());
         let reach = target.reach(&roster()).expect("a channel");
-        assert_eq!((reach.channel, reach.links, reach.group.as_deref()), (Some(1), true, Some("admin")));
+        assert_eq!(
+            (reach.channel, reach.links, reach.group.as_deref()),
+            (Some(1), true, Some("admin"))
+        );
         target.channel_mode = ChannelMode::Fixed;
         target.channel_id = Some(9);
         assert!(target.reach(&roster()).is_none(), "a channel that is gone");

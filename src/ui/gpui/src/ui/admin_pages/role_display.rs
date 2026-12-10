@@ -2,7 +2,10 @@
 //! style it is drawn in, what else the server keeps of it, and a preview
 //! of how it shows: the web UI's `RoleDisplay` and `RolePreviewCard`.
 
-use gpui::{AnyElement, Context, Hsla, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
+use gpui::{
+    AnyElement, Context, Hsla, IntoElement, ParentElement, SharedString, Styled, div, prelude::*,
+    px,
+};
 
 use super::super::Shell;
 use super::super::kit::{
@@ -18,7 +21,8 @@ use crate::words::t;
 /// The colours offered under the well, as the web UI's colour picker offers
 /// them.
 const SWATCHES: [u32; 9] = [
-    0x58_65f2, 0x3b_a55d, 0xfa_a61a, 0xed_4245, 0xeb_459e, 0x9b_59b6, 0x1a_bc9c, 0xe6_7e22, 0x95_a5a6,
+    0x58_65f2, 0x3b_a55d, 0xfa_a61a, 0xed_4245, 0xeb_459e, 0x9b_59b6, 0x1a_bc9c, 0xe6_7e22,
+    0x95_a5a6,
 ];
 
 /// The tab.
@@ -39,18 +43,29 @@ pub(super) fn render(
     let fields = div()
         .flex_1()
         .min_w(px(320.0))
-        .child(div().mb(px(16.0)).child(Field::new(
-            t!("Role name"),
-            div().debug_selector(|| "role-name".to_owned()).child(TextBox::new(form.name.clone())),
-        )))
-        .child(div().mb(px(16.0)).child(Field::new(t!("Color"), colour(role, Some(form.colour.clone()), theme, cx))))
-        .child(div().mb(px(16.0)).child(Field::new(t!("Icon"), icon(form.icon.clone(), budget, theme, cx))))
-        .child(div().mb(px(16.0)).child(Field::new(
-            t!("Style preset"),
-            Select::new("role-style", style_names(), style).on_choose(cx.listener(
-                |shell, at: &usize, _, cx| shell.style_role(*at, cx),
+        .child(
+            div().mb(px(16.0)).child(Field::new(
+                t!("Role name"),
+                div()
+                    .debug_selector(|| "role-name".to_owned())
+                    .child(TextBox::new(form.name.clone())),
             )),
+        )
+        .child(div().mb(px(16.0)).child(Field::new(
+            t!("Color"),
+            colour(role, Some(form.colour.clone()), theme, cx),
         )))
+        .child(div().mb(px(16.0)).child(Field::new(
+            t!("Icon"),
+            icon(form.icon.clone(), budget, theme, cx),
+        )))
+        .child(
+            div().mb(px(16.0)).child(Field::new(
+                t!("Style preset"),
+                Select::new("role-style", style_names(), style)
+                    .on_choose(cx.listener(|shell, at: &usize, _, cx| shell.style_role(*at, cx))),
+            )),
+        )
         .child(GroupTitle::new(t!("Metadata")))
         .child(metadata(page, role, theme, cx));
     div()
@@ -73,9 +88,11 @@ fn colour(
 ) -> impl IntoElement + use<> {
     let current = colour_of(role);
     let pick = |colour: Hsla| SharedString::from(hex(colour));
-    let well = ColourWell::new("role-colour", current).on_pick(cx.listener(move |shell, colour: &Hsla, _, cx| {
-        shell.colour_role(Some(pick(*colour)), cx);
-    }));
+    let well = ColourWell::new("role-colour", current).on_pick(cx.listener(
+        move |shell, colour: &Hsla, _, cx| {
+            shell.colour_role(Some(pick(*colour)), cx);
+        },
+    ));
     let swatches = SWATCHES.iter().enumerate().map(|(at, rgb)| {
         let colour: Hsla = gpui::rgb(*rgb).into();
         let id = SharedString::from(format!("role-swatch-{at}"));
@@ -174,75 +191,87 @@ fn icon(
                 .child(SharedString::new_static("+")),
         });
     let size = super::super::bytes_in_words(u64::try_from(budget).unwrap_or(u64::MAX));
-    div()
-        .flex()
-        .items_start()
-        .gap(px(12.0))
-        .child(place)
-        .child(
-            div()
-                .flex_1()
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(6.0))
-                        .child(
-                            Button::new("role-icon-choose", if set { t!("Replace") } else { t!("Choose icon") })
+    div().flex().items_start().gap(px(12.0)).child(place).child(
+        div()
+            .flex_1()
+            .child(
+                div()
+                    .flex()
+                    .gap(px(6.0))
+                    .child(
+                        Button::new(
+                            "role-icon-choose",
+                            if set {
+                                t!("Replace")
+                            } else {
+                                t!("Choose icon")
+                            },
+                        )
+                        .size(Size::Compact)
+                        .height(33.1)
+                        .on_click(cx.listener(|shell, _, _, cx| shell.pick_role_icon(cx))),
+                    )
+                    .when(set, |buttons| {
+                        buttons.child(
+                            Button::new("role-icon-remove", t!("Remove"))
                                 .size(Size::Compact)
                                 .height(33.1)
-                                .on_click(cx.listener(|shell, _, _, cx| shell.pick_role_icon(cx))),
+                                .on_click(cx.listener(|shell, _, _, cx| shell.icon_role(None, cx))),
                         )
-                        .when(set, |buttons| {
-                            buttons.child(
-                                Button::new("role-icon-remove", t!("Remove"))
-                                    .size(Size::Compact)
-                                    .height(33.1)
-                                    .on_click(cx.listener(|shell, _, _, cx| shell.icon_role(None, cx))),
-                            )
-                        }),
-                )
-                .child(
-                    div()
-                        .mt(px(4.0))
-                        .text_size(px(11.0))
-                        .text_color(theme.c.dim)
-                        .child(t!("Square crop, max {{size}} (server limit).", size = size)),
-                ),
-        )
+                    }),
+            )
+            .child(
+                div()
+                    .mt(px(4.0))
+                    .text_size(px(11.0))
+                    .text_color(theme.c.dim)
+                    .child(t!("Square crop, max {{size}} (server limit).", size = size)),
+            ),
+    )
 }
 
 /// What else the server keeps of the role, a value to each key, and the
 /// row a new one is added in.
-fn metadata(page: &RolesPage, role: &AclGroup, theme: &Theme, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
+fn metadata(
+    page: &RolesPage,
+    role: &AclGroup,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement + use<> {
     let locked = role.from_parent;
-    let rows = page.form.iter().flat_map(|form| &form.values).enumerate().map(|(at, (key, field))| {
-        let key = key.clone();
-        let gone = key.clone();
-        div()
-            .flex()
-            .items_center()
-            .gap(px(8.0))
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(130.0))
-                    .truncate()
-                    .text_size(px(11.5))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(key),
-            )
-            .child(div().flex_1().child(TextBox::new(field.clone())))
-            .when(!locked, |row| {
-                row.child(
-                    IconButton::at("role-meta-remove", at, "x")
-                        .size(25.0)
-                        .glyph_size(13.0)
-                        .on_click(cx.listener(move |shell, _, _, cx| {
-                            shell.role_metadata(gone.clone(), None, cx);
-                        })),
+    let rows = page
+        .form
+        .iter()
+        .flat_map(|form| &form.values)
+        .enumerate()
+        .map(|(at, (key, field))| {
+            let key = key.clone();
+            let gone = key.clone();
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(130.0))
+                        .truncate()
+                        .text_size(px(11.5))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .child(key),
                 )
-            })
-    });
+                .child(div().flex_1().child(TextBox::new(field.clone())))
+                .when(!locked, |row| {
+                    row.child(
+                        IconButton::at("role-meta-remove", at, "x")
+                            .size(25.0)
+                            .glyph_size(13.0)
+                            .on_click(cx.listener(move |shell, _, _, cx| {
+                                shell.role_metadata(gone.clone(), None, cx);
+                            })),
+                    )
+                })
+        });
     let empty = role.look.metadata.is_empty();
     div()
         .when(empty, |list| {
@@ -260,14 +289,21 @@ fn metadata(page: &RolesPage, role: &AclGroup, theme: &Theme, cx: &mut Context<S
                     .mt(px(10.0))
                     .flex()
                     .gap(px(8.0))
-                    .child(div().flex_none().w(px(130.0)).child(TextBox::new(form.new_key.clone())))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(130.0))
+                            .child(TextBox::new(form.new_key.clone())),
+                    )
                     .child(div().flex_1().child(TextBox::new(form.new_value.clone())))
                     .child(
                         Button::new("role-meta-add", t!("Add"))
                             .emphasis(Emphasis::Outlined)
                             .size(Size::Compact)
                             .height(36.0)
-                            .on_click(cx.listener(|shell, _, window, cx| shell.add_role_metadata(window, cx))),
+                            .on_click(cx.listener(|shell, _, window, cx| {
+                                shell.add_role_metadata(window, cx)
+                            })),
                     ),
             )
         })
@@ -281,7 +317,11 @@ fn preview(
     theme: &Theme,
 ) -> impl IntoElement + use<> {
     let colour = colour_of(role);
-    let label = if role.name.is_empty() { t!("Role") } else { role.name.clone() };
+    let label = if role.name.is_empty() {
+        t!("Role")
+    } else {
+        role.name.clone()
+    };
     let tint = colour.unwrap_or(theme.c.accent);
     Card::new()
         .flex_none()
@@ -296,9 +336,11 @@ fn preview(
                 .text_color(theme.c.dim),
         )
         .child(
-            div()
-                .flex()
-                .child(RolePill::new(label.clone(), colour).step(PillStep::Large).icon(icon)),
+            div().flex().child(
+                RolePill::new(label.clone(), colour)
+                    .step(PillStep::Large)
+                    .icon(icon),
+            ),
         )
         .child(
             div()
@@ -312,7 +354,12 @@ fn preview(
                         .text_color(colour.unwrap_or(theme.c.text))
                         .child(t!("Sample User")),
                 )
-                .child(div().text_size(px(11.5)).text_color(theme.c.muted).child(t!("online"))),
+                .child(
+                    div()
+                        .text_size(px(11.5))
+                        .text_color(theme.c.muted)
+                        .child(t!("online")),
+                ),
         )
         .child(
             div()

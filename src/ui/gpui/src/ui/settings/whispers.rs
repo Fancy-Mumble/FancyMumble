@@ -69,9 +69,20 @@ impl Shell {
                 .users
                 .iter()
                 .filter(|user| Some(user.session) != self.snapshot.own_session)
-                .map(|user| (user.session, user.name.as_ref(), user.hash.as_ref().map(AsRef::as_ref)))
+                .map(|user| {
+                    (
+                        user.session,
+                        user.name.as_ref(),
+                        user.hash.as_ref().map(AsRef::as_ref),
+                    )
+                })
                 .collect(),
-            channels: self.snapshot.channels.iter().map(|channel| channel.id).collect(),
+            channels: self
+                .snapshot
+                .channels
+                .iter()
+                .map(|channel| channel.id)
+                .collect(),
             current: self.snapshot.current_channel,
         }
     }
@@ -98,7 +109,11 @@ impl Shell {
             let _ = wanted.entry(*slot).or_insert(None);
         }
         for (slot, reach) in wanted {
-            if whispers.registered.get(&slot).is_some_and(|held| *held == reach) {
+            if whispers
+                .registered
+                .get(&slot)
+                .is_some_and(|held| *held == reach)
+            {
                 continue;
             }
             if reach.is_none() && !whispers.registered.contains_key(&slot) {
@@ -117,7 +132,11 @@ impl Shell {
 
     /// A key went down: a target's key being chosen, or a target's key
     /// held to speak to it. Whether it was taken.
-    pub(in crate::ui) fn hear_whisper_key(&mut self, keystroke: &gpui::Keystroke, cx: &mut Context<Self>) -> bool {
+    pub(in crate::ui) fn hear_whisper_key(
+        &mut self,
+        keystroke: &gpui::Keystroke,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let whispers = &mut self.panels.settings.whispers;
         if let Some(id) = whispers.recording.clone() {
             let escape = keystroke.key == "escape" && !keystroke.modifiers.modified();
@@ -141,7 +160,11 @@ impl Shell {
         let Some(pressed) = accelerator(keystroke) else {
             return false;
         };
-        let Some(at) = whispers.targets.iter().position(|target| target.hotkey == pressed) else {
+        let Some(at) = whispers
+            .targets
+            .iter()
+            .position(|target| target.hotkey == pressed)
+        else {
             return false;
         };
         // Held keys repeat; only the first press is a press.
@@ -196,7 +219,10 @@ impl Shell {
                 .find(|target| target.id == id)
                 .cloned(),
             None => Some(WhisperBinding::new(
-                format!("wt-{}", whisper_serial(&self.panels.settings.whispers.targets)),
+                format!(
+                    "wt-{}",
+                    whisper_serial(&self.panels.settings.whispers.targets)
+                ),
                 t!("Whisper {{n}}", n = count + 1).to_string(),
             )),
         };
@@ -212,7 +238,11 @@ impl Shell {
         };
         let name = field(cx, binding.name.clone());
         let group = field(cx, binding.group.clone().unwrap_or_default());
-        self.panels.settings.whispers.draft = Some(Draft { binding, name, group });
+        self.panels.settings.whispers.draft = Some(Draft {
+            binding,
+            name,
+            group,
+        });
         cx.notify();
     }
 
@@ -237,7 +267,10 @@ impl Shell {
             return;
         }
         let targets = &mut self.panels.settings.whispers.targets;
-        match targets.iter_mut().find(|target| target.id == draft.binding.id) {
+        match targets
+            .iter_mut()
+            .find(|target| target.id == draft.binding.id)
+        {
             Some(target) => *target = draft.binding,
             None => targets.push(draft.binding),
         }
@@ -248,14 +281,23 @@ impl Shell {
 
     /// Forget the target `id`.
     fn remove_whisper(&mut self, id: &str, cx: &mut Context<Self>) {
-        self.panels.settings.whispers.targets.retain(|target| target.id != id);
+        self.panels
+            .settings
+            .whispers
+            .targets
+            .retain(|target| target.id != id);
         self.sync_whispers();
         self.remember_settings(cx);
         cx.notify();
     }
 
     /// Take the next key pressed as the key of the target `id`.
-    fn record_whisper_key(&mut self, id: String, window: &mut gpui::Window, cx: &mut Context<Self>) {
+    fn record_whisper_key(
+        &mut self,
+        id: String,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
         self.panels.settings.whispers.recording = Some(id);
         cx.clear_key_bindings();
         window.focus(&self.focus, cx);
@@ -294,21 +336,25 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> D
     let list = if whispers.targets.is_empty() {
         div().child(Empty::new(t!("No whisper or shout targets yet.")))
     } else {
-        div().child(Card::new().children(
-            whispers.targets.iter().enumerate().map(|(at, target)| row(shell, at, target, theme, cx)),
-        ))
-    };
-    div()
-        .child(list)
-        .child(match &whispers.draft {
-            Some(draft) => editor(shell, draft, theme, cx),
-            None => div().mt(px(10.0)).flex().child(
-                Button::new("whisper-add", t!("Add whisper target"))
-                    .emphasis(Emphasis::Outlined)
-                    .size(Size::Compact)
-                    .on_click(cx.listener(|shell, _, _, cx| shell.draft_whisper(None, cx))),
+        div().child(
+            Card::new().children(
+                whispers
+                    .targets
+                    .iter()
+                    .enumerate()
+                    .map(|(at, target)| row(shell, at, target, theme, cx)),
             ),
-        })
+        )
+    };
+    div().child(list).child(match &whispers.draft {
+        Some(draft) => editor(shell, draft, theme, cx),
+        None => div().mt(px(10.0)).flex().child(
+            Button::new("whisper-add", t!("Add whisper target"))
+                .emphasis(Emphasis::Outlined)
+                .size(Size::Compact)
+                .on_click(cx.listener(|shell, _, _, cx| shell.draft_whisper(None, cx))),
+        ),
+    })
 }
 
 /// One target: its name and whom it reaches, its key, and changing or
@@ -321,7 +367,9 @@ fn row(
     cx: &mut Context<Shell>,
 ) -> gpui::Stateful<Div> {
     let recording = shell.panels.settings.whispers.recording.as_deref() == Some(target.id.as_str());
-    let key = Some(target.hotkey.clone()).filter(|key| !key.is_empty()).map(SharedString::from);
+    let key = Some(target.hotkey.clone())
+        .filter(|key| !key.is_empty())
+        .map(SharedString::from);
     let (record, edit, remove) = (target.id.clone(), target.id.clone(), target.id.clone());
     let clear = target.id.clone();
     div()
@@ -335,28 +383,58 @@ fn row(
             div()
                 .flex_1()
                 .min_w(px(140.0))
-                .child(div().truncate().text_size(px(12.5)).font_weight(super::super::widgets::EMPHASIS).child(SharedString::from(target.name.clone())))
-                .child(div().truncate().text_size(px(11.0)).text_color(theme.c.muted).child(summary(target))),
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(12.5))
+                        .font_weight(super::super::widgets::EMPHASIS)
+                        .child(SharedString::from(target.name.clone())),
+                )
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(11.0))
+                        .text_color(theme.c.muted)
+                        .child(summary(target)),
+                ),
         )
         .child(
-            Recorder::new(named("whisper-key", at), SharedString::default(), key, recording)
-                .words(t!("Not set"), t!("Press a key combo..."), t!("Clear shortcut"))
-                .on_record(cx.listener(move |shell, _, window, cx| {
-                    shell.record_whisper_key(record.clone(), window, cx);
-                }))
-                .on_clear(cx.listener(move |shell, _, _, cx| {
-                    if let Some(target) = shell.panels.settings.whispers.targets.iter_mut().find(|target| target.id == clear) {
-                        target.hotkey.clear();
-                    }
-                    shell.remember_settings(cx);
-                    cx.notify();
-                })),
+            Recorder::new(
+                named("whisper-key", at),
+                SharedString::default(),
+                key,
+                recording,
+            )
+            .words(
+                t!("Not set"),
+                t!("Press a key combo..."),
+                t!("Clear shortcut"),
+            )
+            .on_record(cx.listener(move |shell, _, window, cx| {
+                shell.record_whisper_key(record.clone(), window, cx);
+            }))
+            .on_clear(cx.listener(move |shell, _, _, cx| {
+                if let Some(target) = shell
+                    .panels
+                    .settings
+                    .whispers
+                    .targets
+                    .iter_mut()
+                    .find(|target| target.id == clear)
+                {
+                    target.hotkey.clear();
+                }
+                shell.remember_settings(cx);
+                cx.notify();
+            })),
         )
         .child(
             Button::new("whisper-edit", t!("Edit"))
                 .selector(named("whisper-edit", at))
                 .size(Size::Compact)
-                .on_click(cx.listener(move |shell, _, _, cx| shell.draft_whisper(Some(edit.clone()), cx))),
+                .on_click(
+                    cx.listener(move |shell, _, _, cx| shell.draft_whisper(Some(edit.clone()), cx)),
+                ),
         )
         .child(
             Button::new("whisper-remove", t!("Remove"))
@@ -389,40 +467,53 @@ fn editor(shell: &Shell, draft: &Draft, theme: &Theme, cx: &mut Context<Shell>) 
         .emphasis(Emphasis::Contained)
         .size(Size::Compact);
     let on = named_ok && reaches;
-    div().mt(px(10.0)).debug_selector(|| "whisper-editor".to_owned()).child(
-        Card::new()
-            .child(div().mt(px(8.0)).mb(px(14.0)).child(Field::new(t!("Name"), super::account_box(&draft.name, "whisper-name", theme))))
-            .child(Field::new(
-                t!("Target"),
-                Segmented::new("whisper-kind", [t!("Whisper to users"), t!("Shout to channel")], kind).on_choose(cx.listener(
-                    |shell, at: &usize, _, cx| {
-                        let to = if *at == 0 { WhisperKind::Users } else { WhisperKind::Channel };
-                        shell.change_draft(|binding| binding.kind = to, cx);
-                    },
-                )),
-            ))
-            .child(div().mt(px(14.0)).child(body))
-            .child(
-                div()
-                    .mt(px(10.0))
-                    .flex()
-                    .justify_end()
-                    .gap(px(6.0))
-                    .child(
-                        Button::new("whisper-cancel", t!("Cancel"))
-                            .size(Size::Compact)
-                            .on_click(cx.listener(|shell, _, _, cx| {
-                                shell.panels.settings.whispers.draft = None;
-                                cx.notify();
-                            })),
+    div()
+        .mt(px(10.0))
+        .debug_selector(|| "whisper-editor".to_owned())
+        .child(
+            Card::new()
+                .child(div().mt(px(8.0)).mb(px(14.0)).child(Field::new(
+                    t!("Name"),
+                    super::account_box(&draft.name, "whisper-name", theme),
+                )))
+                .child(Field::new(
+                    t!("Target"),
+                    Segmented::new(
+                        "whisper-kind",
+                        [t!("Whisper to users"), t!("Shout to channel")],
+                        kind,
                     )
-                    .child(if on {
-                        save.on_click(cx.listener(|shell, _, _, cx| shell.save_draft(cx)))
-                    } else {
-                        save.disabled(true)
-                    }),
-            ),
-    )
+                    .on_choose(cx.listener(|shell, at: &usize, _, cx| {
+                        let to = if *at == 0 {
+                            WhisperKind::Users
+                        } else {
+                            WhisperKind::Channel
+                        };
+                        shell.change_draft(|binding| binding.kind = to, cx);
+                    })),
+                ))
+                .child(div().mt(px(14.0)).child(body))
+                .child(
+                    div()
+                        .mt(px(10.0))
+                        .flex()
+                        .justify_end()
+                        .gap(px(6.0))
+                        .child(
+                            Button::new("whisper-cancel", t!("Cancel"))
+                                .size(Size::Compact)
+                                .on_click(cx.listener(|shell, _, _, cx| {
+                                    shell.panels.settings.whispers.draft = None;
+                                    cx.notify();
+                                })),
+                        )
+                        .child(if on {
+                            save.on_click(cx.listener(|shell, _, _, cx| shell.save_draft(cx)))
+                        } else {
+                            save.disabled(true)
+                        }),
+                ),
+        )
 }
 
 /// The people a whisper reaches, and the way to add one of those here.
@@ -435,7 +526,10 @@ fn people(shell: &Shell, binding: &WhisperBinding, theme: &Theme, cx: &mut Conte
             .filter(|user| Some(user.session) != shell.snapshot.own_session)
             .filter(|user| {
                 !binding.users.iter().any(|picked| match &picked.hash {
-                    Some(hash) => user.hash.as_ref().is_some_and(|known| known.as_ref() == hash),
+                    Some(hash) => user
+                        .hash
+                        .as_ref()
+                        .is_some_and(|known| known.as_ref() == hash),
                     None => user.name.as_ref() == picked.name,
                 })
             })
@@ -445,31 +539,37 @@ fn people(shell: &Shell, binding: &WhisperBinding, theme: &Theme, cx: &mut Conte
         here
     };
     let picked = if binding.users.is_empty() {
-        div().mb(px(8.0)).text_size(px(11.5)).text_color(theme.c.muted).child(t!("No users picked yet."))
+        div()
+            .mb(px(8.0))
+            .text_size(px(11.5))
+            .text_color(theme.c.muted)
+            .child(t!("No users picked yet."))
     } else {
-        div().mb(px(8.0)).flex().flex_wrap().gap(px(6.0)).children(binding.users.iter().enumerate().map(|(at, user)| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(4.0))
-                .pl(px(10.0))
-                .pr(px(4.0))
-                .py(px(3.0))
-                .text_size(px(12.0))
-                .rounded(theme.skin.radius_md)
-                .bg(theme.c.accent_soft)
-                .border_1()
-                .border_color(theme.c.accent_line)
-                .child(SharedString::from(user.name.clone()))
-                .child(
-                    super::super::kit::IconButton::at("whisper-unpick", at, "x")
-                        .size(16.0)
-                        .glyph_size(12.0)
-                        .on_click(cx.listener(move |shell, _, _, cx| {
-                            shell.change_draft(|binding| drop(binding.users.remove(at)), cx);
-                        })),
-                )
-        }))
+        div().mb(px(8.0)).flex().flex_wrap().gap(px(6.0)).children(
+            binding.users.iter().enumerate().map(|(at, user)| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .pl(px(10.0))
+                    .pr(px(4.0))
+                    .py(px(3.0))
+                    .text_size(px(12.0))
+                    .rounded(theme.skin.radius_md)
+                    .bg(theme.c.accent_soft)
+                    .border_1()
+                    .border_color(theme.c.accent_line)
+                    .child(SharedString::from(user.name.clone()))
+                    .child(
+                        super::super::kit::IconButton::at("whisper-unpick", at, "x")
+                            .size(16.0)
+                            .glyph_size(12.0)
+                            .on_click(cx.listener(move |shell, _, _, cx| {
+                                shell.change_draft(|binding| drop(binding.users.remove(at)), cx);
+                            })),
+                    )
+            }),
+        )
     };
     let names: Vec<SharedString> = std::iter::once(t!("Add a user..."))
         .chain(candidates.iter().map(|(name, _)| name.clone()))

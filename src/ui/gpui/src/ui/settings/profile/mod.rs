@@ -153,9 +153,16 @@ impl Shell {
         if self.panels.settings.profile.is_none() {
             let engine = Arc::clone(&self.engine);
             let reads: ReadsMarks = std::rc::Rc::new(move |text: &str| engine.typed(text));
-            let make = |placeholder, cx: &mut Context<Self>| cx.new(|cx| TextInput::new(placeholder, cx));
-            let status = cx.new(|cx| TextInput::new(t!("have a nice day ✌"), cx).setting_marks(reads));
-            let name = self.panels.settings.display_name.clone().unwrap_or_default();
+            let make =
+                |placeholder, cx: &mut Context<Self>| cx.new(|cx| TextInput::new(placeholder, cx));
+            let status =
+                cx.new(|cx| TextInput::new(t!("have a nice day ✌"), cx).setting_marks(reads));
+            let name = self
+                .panels
+                .settings
+                .display_name
+                .clone()
+                .unwrap_or_default();
             let fields = [
                 make(t!("she/her"), cx),
                 make(t!("you@example.com"), cx),
@@ -204,12 +211,23 @@ impl Shell {
 
     /// What somebody's comment says arrived: if it is the user's own and
     /// the page asked for it, it is what the page shows.
-    pub(in crate::ui) fn hear_own_profile(&mut self, subject: Subject, html: Option<&str>, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn hear_own_profile(
+        &mut self,
+        subject: Subject,
+        html: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
         if self.snapshot.own_session.map(Subject::User) != Some(subject) {
             return;
         }
         let engine = Arc::clone(&self.engine);
-        let Some(form) = self.panels.settings.profile.as_mut().filter(|form| form.waiting) else {
+        let Some(form) = self
+            .panels
+            .settings
+            .profile
+            .as_mut()
+            .filter(|form| form.waiting)
+        else {
             return;
         };
         form.waiting = false;
@@ -342,18 +360,33 @@ impl Shell {
     }
 
     fn typed_turn(&self) -> u32 {
-        self.panels.settings.profile.as_ref().map_or(0, |form| form.typed)
+        self.panels
+            .settings
+            .profile
+            .as_ref()
+            .map_or(0, |form| form.typed)
     }
 
     /// Send what is in the fields, and keep the display name, if nothing
     /// was typed since `turn`.
     fn send_typed(&mut self, turn: u32, cx: &mut Context<Self>) {
         let engine = Arc::clone(&self.engine);
-        let Some(form) = self.panels.settings.profile.as_ref().filter(|form| form.typed == turn) else {
+        let Some(form) = self
+            .panels
+            .settings
+            .profile
+            .as_ref()
+            .filter(|form| form.typed == turn)
+        else {
             return;
         };
         let mut change = Map::new();
-        for typed in [Typed::Pronouns, Typed::Contact, Typed::Status, Typed::Background] {
+        for typed in [
+            Typed::Pronouns,
+            Typed::Contact,
+            Typed::Status,
+            Typed::Background,
+        ] {
             let Some(key) = typed.key() else { continue };
             let text = form.field(typed).read(cx).text().trim().to_owned();
             let held = form.text(key).unwrap_or_default();
@@ -367,7 +400,10 @@ impl Shell {
                 continue;
             }
             let said = form.said(typed, &*engine, cx);
-            let _ = change.insert(key.to_owned(), said.clone().map_or(Value::Null, Value::String));
+            let _ = change.insert(
+                key.to_owned(),
+                said.clone().map_or(Value::Null, Value::String),
+            );
             // A background of one's own is the card's background.
             if typed == Typed::Background {
                 let set = said.map(|_| Value::String("custom".to_owned()));
@@ -387,7 +423,11 @@ impl Shell {
     /// Open the style row `row`, or close it if it is the one open.
     pub(super) fn toggle_profile_row(&mut self, row: Row, cx: &mut Context<Self>) {
         if let Some(form) = self.panels.settings.profile.as_mut() {
-            form.open = if form.open == Some(row) { None } else { Some(row) };
+            form.open = if form.open == Some(row) {
+                None
+            } else {
+                Some(row)
+            };
         }
         cx.notify();
     }

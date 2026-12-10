@@ -21,8 +21,8 @@ mod notifications;
 mod personalize;
 mod plugins;
 mod privacy;
-mod recovery;
 mod profile;
+mod recovery;
 mod search;
 mod shortcuts;
 mod voice;
@@ -38,8 +38,8 @@ mod voice_gate;
 mod voice_more;
 mod wall;
 mod whispers;
-pub(super) use whispers::Whispers;
 use account::fields::boxed as account_box;
+pub(super) use whispers::Whispers;
 
 use gpui::{
     AnyElement, Context, Entity, IntoElement, ParentElement, ScrollHandle, SharedString, Styled,
@@ -196,6 +196,8 @@ pub(super) struct Settings {
     /// The shelf of chat backgrounds as the Personalize page shows it,
     /// read while that page is open.
     pub shelf: wall::Shelf,
+    /// Whether a chosen chat background is still being read and scaled.
+    pub wall_preparing: bool,
     /// The keys chosen for what the window does.
     pub shortcuts: crate::store::Bindings,
     /// What the next key pressed is to be chosen for, while one is.
@@ -403,14 +405,17 @@ pub(super) fn render(
         .min_w_0()
         .h_full()
         .flex()
-        .when(!shell.snapshot.sessions.is_empty() && shell.rail_drawn(theme), |surface| {
-            surface.child(super::rail::render(shell, theme, cx))
-        })
+        .when(
+            !shell.snapshot.sessions.is_empty() && shell.rail_drawn(theme),
+            |surface| surface.child(super::rail::render(shell, theme, cx)),
+        )
         .child(nav::render(shell, theme, cx))
-        .map(|surface| match super::admin_pages::render(shell, theme, cx) {
-            Some(admin) => surface.child(admin),
-            None => surface.child(pane(shell, theme, cx)),
-        })
+        .map(
+            |surface| match super::admin_pages::render(shell, theme, cx) {
+                Some(admin) => surface.child(admin),
+                None => surface.child(pane(shell, theme, cx)),
+            },
+        )
 }
 
 /// The open page, scrolled to what a search result lit the first time it

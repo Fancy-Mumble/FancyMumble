@@ -2,12 +2,14 @@
 //! the way to make one, or the editor of one, its three tabs under its
 //! title.
 
-use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
+use gpui::{
+    AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px,
+};
 
 use super::super::Shell;
 use super::super::kit::{
-    Button, Emphasis, Empty, IconButton, PageTitle, PillStep, Reachable, RolePill, SearchField,
-    Segmented, Size, Tone, edged, Edge,
+    Button, Edge, Emphasis, Empty, IconButton, PageTitle, PillStep, Reachable, RolePill,
+    SearchField, Segmented, Size, Tone, edged,
 };
 use super::roles_page::{RolesPage, Tab};
 use crate::engine::AclGroup;
@@ -77,7 +79,12 @@ fn list(page: &RolesPage, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement 
             .flex()
             .flex_col()
             .gap(px(5.0))
-            .children(roles.into_iter().enumerate().map(|(at, role)| row(at, role, theme, cx)))
+            .children(
+                roles
+                    .into_iter()
+                    .enumerate()
+                    .map(|(at, role)| row(at, role, theme, cx)),
+            )
             .into_any_element()
     };
     div()
@@ -92,7 +99,12 @@ fn list(page: &RolesPage, theme: &Theme, cx: &mut Context<Shell>) -> AnyElement 
 }
 
 /// A role in the list: its pill, how many are in it, and its style.
-fn row(at: usize, role: &AclGroup, theme: &Theme, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
+fn row(
+    at: usize,
+    role: &AclGroup,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement + use<> {
     let name = role.name.clone();
     let id = SharedString::from(format!("role-row-{at}"));
     let selector = id.clone();
@@ -113,7 +125,9 @@ fn row(at: usize, role: &AclGroup, theme: &Theme, cx: &mut Context<Shell>) -> im
         .border_color(theme.c.line)
         .cursor_pointer()
         .hover(move |style| style.bg(hover))
-        .on_click(cx.listener(move |shell, _, window, cx| shell.edit_role(name.clone(), window, cx)))
+        .on_click(
+            cx.listener(move |shell, _, window, cx| shell.edit_role(name.clone(), window, cx)),
+        )
         .child(RolePill::new(role.name.clone(), colour_of(role)).step(PillStep::Medium))
         .child(
             div()
@@ -157,7 +171,10 @@ fn editor(page: &RolesPage, budget: usize, theme: &Theme, cx: &mut Context<Shell
                     .on_click(cx.listener(|shell, _, _, cx| shell.save_roles_page(cx))),
             )
         });
-    let taken = Tab::ALL.iter().position(|tab| *tab == page.tab).unwrap_or(0);
+    let taken = Tab::ALL
+        .iter()
+        .position(|tab| *tab == page.tab)
+        .unwrap_or(0);
     let tabs = div()
         .mb(px(16.0))
         .flex()
@@ -180,7 +197,9 @@ fn editor(page: &RolesPage, budget: usize, theme: &Theme, cx: &mut Context<Shell
         );
     let body = match (page.acl.as_ref(), role) {
         (None, _) => Empty::new(t!("Loading role...")).into_any_element(),
-        (Some(_), None) => Empty::new(t!("Role {{name}} not found.", name = name)).into_any_element(),
+        (Some(_), None) => {
+            Empty::new(t!("Role {{name}} not found.", name = name)).into_any_element()
+        }
         (Some(_), Some(role)) => match page.tab {
             Tab::Display => super::role_display::render(page, role, budget, theme, cx),
             Tab::Permissions => super::role_grants::render(page, role, theme, cx),

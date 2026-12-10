@@ -361,7 +361,10 @@ impl Shell {
     /// Open the Roles page on the `at`th role the account in row `row`
     /// holds: what a click on that role's pill does.
     pub(super) fn open_role_of_row(&mut self, row: usize, at: usize, cx: &mut Context<Self>) {
-        let Some(id) = self.users_page().and_then(|users| users.at_row(row)).map(|account| account.id)
+        let Some(id) = self
+            .users_page()
+            .and_then(|users| users.at_row(row))
+            .map(|account| account.id)
         else {
             return;
         };

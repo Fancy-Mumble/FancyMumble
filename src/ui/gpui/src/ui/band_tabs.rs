@@ -143,8 +143,11 @@ fn friends(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> impl IntoEl
         })
         .hover(move |style| style.bg(hover))
         .on_click(cx.listener(|shell, _, _, cx| {
-            shell.panels.friends.open = !shell.panels.friends.open;
-            cx.notify();
+            if shell.panels.friends.open {
+                shell.close_friends(cx);
+            } else {
+                shell.show_friends(cx);
+            }
         }))
         .child(t!("Friends"));
     super::kit::Reachable::new("band-friends", tab)

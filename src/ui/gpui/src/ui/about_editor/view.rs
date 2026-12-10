@@ -142,7 +142,9 @@ pub(crate) fn field(
         .flex_col()
         .gap(px(10.0))
         .child(boxed)
-        .when(editing, |field| field.child(footer(shell, editor, theme, cx)))
+        .when(editing, |field| {
+            field.child(footer(shell, editor, theme, cx))
+        })
         .into_any_element()
 }
 

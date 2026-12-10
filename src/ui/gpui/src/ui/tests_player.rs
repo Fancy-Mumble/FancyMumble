@@ -11,11 +11,11 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 
 use super::Shell;
 use super::embeds::Embeds;
+use super::playing::GRACE;
 use crate::demo::DemoEngine;
 use crate::embed::{Fetch, Fetched, youtube};
 use crate::engine::Conversation;
 use crate::player::{Moment, Page, Placement, Said, Screen, Screens};
-use super::playing::GRACE;
 
 const VIDEO: &str = "aqz-KE-bpKQ";
 
@@ -172,10 +172,9 @@ fn frame(made: &Made, cx: &mut VisualTestContext) -> Option<Placement> {
 }
 
 #[gpui::test]
-fn play_asks_before_youtube_is_reached_then_plays_on_the_card(cx: &mut TestAppContext) {
+fn load_content_lets_youtube_in_and_plays_on_the_card(cx: &mut TestAppContext) {
     let made = Made::playing(true);
     let (shell, _engine, cx) = with_video(&made, false, cx);
-    super::tests::click(cx, "embed-play-5");
     assert_eq!(
         made.opened(),
         0,
@@ -215,7 +214,6 @@ fn the_video_starts_only_once_its_window_is_placed_and_seen(cx: &mut TestAppCont
     let made = Made::playing(true);
     // Not trusted, so that opening it in the browser asks first.
     let (_shell, _engine, cx) = with_video(&made, false, cx);
-    super::tests::click(cx, "embed-play-5");
     super::tests::click(cx, "embed-load-5");
     let started = |made: &Made| {
         made.log()
@@ -281,10 +279,11 @@ fn what_floats_is_drawn_over_the_player_which_stays(cx: &mut TestAppContext) {
     let _ = super::kit::floating::tests::asked();
     let _ = frame(&made, cx);
     assert!(
-        super::kit::floating::tests::asked().iter().all(Option::is_none),
+        super::kit::floating::tests::asked()
+            .iter()
+            .all(Option::is_none),
         "nothing playing: drawn as everything else"
     );
-    super::tests::click(cx, "embed-play-5");
     super::tests::click(cx, "embed-load-5");
     assert!(matches!(frame(&made, cx), Some(Placement::Shown { .. })));
     // The question a link asks lies over the whole window: it is drawn on
@@ -292,10 +291,16 @@ fn what_floats_is_drawn_over_the_player_which_stays(cx: &mut TestAppContext) {
     super::tests::click(cx, "video-browser-5");
     let _ = super::kit::floating::tests::asked();
     let placed = frame(&made, cx);
-    assert!(matches!(placed, Some(Placement::Shown { .. })), "{placed:?}");
+    assert!(
+        matches!(placed, Some(Placement::Shown { .. })),
+        "{placed:?}"
+    );
     let asked = super::kit::floating::tests::asked();
     assert!(
-        !asked.is_empty() && asked.iter().all(|surface| *surface == Some(gpui::CompositionSurfaceId::default())),
+        !asked.is_empty()
+            && asked
+                .iter()
+                .all(|surface| *surface == Some(gpui::CompositionSurfaceId::default())),
         "on the overlay: {asked:?}"
     );
     super::tests::click(cx, "link-cancel");
@@ -321,7 +326,8 @@ fn stop_leaving_and_a_long_pause_let_the_player_go(cx: &mut TestAppContext) {
     let made = Made::playing(true);
     let (shell, _engine, cx) = with_video(&made, true, cx);
     super::tests::click(cx, "embed-play-5");
-    super::tests::click(cx, "video-stop-5");
+    // The card has no Stop of its own: stopped from the view.
+    shell.update(cx, |shell, cx| shell.stop_video(cx));
     assert!(
         made.log().contains(&Done::Closed),
         "stopped, it is let go of"
@@ -382,9 +388,7 @@ fn stop_leaving_and_a_long_pause_let_the_player_go(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_paused_video_has_no_player_and_a_press_plays_it_on_where_it_stood(
-    cx: &mut TestAppContext,
-) {
+fn a_paused_video_has_no_player_and_a_press_plays_it_on_where_it_stood(cx: &mut TestAppContext) {
     let made = Made::playing(true);
     let (shell, _engine, cx) = with_video(&made, true, cx);
     super::tests::click(cx, "embed-play-5");
@@ -484,7 +488,6 @@ fn enlarged_it_fills_the_window_and_escape_brings_it_back(cx: &mut TestAppContex
 fn a_player_that_cannot_be_made_hands_the_video_to_the_browser(cx: &mut TestAppContext) {
     let made = Made::playing(true);
     let (shell, _engine, cx) = with_video(&made, false, cx);
-    super::tests::click(cx, "embed-play-5");
     super::tests::click(cx, "embed-load-5");
     let said = made.said.borrow().clone().expect("a page");
     said.try_send(Said::Failed).expect("heard");

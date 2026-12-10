@@ -17,7 +17,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{
-    Context, Entity, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px,
+    AnimationExt as _, Context, Entity, IntoElement, ParentElement, SharedString, Styled, div,
+    prelude::*, px,
 };
 
 use super::Shell;
@@ -39,6 +40,9 @@ const CLOSE_SMALL: f32 = 17.0;
 /// One file waiting to be sent.
 #[derive(Debug)]
 struct File {
+    /// Which file it is, for what is read of it to find it when that lands:
+    /// where it stands moves as files before it are taken back.
+    id: u64,
     path: PathBuf,
     name: SharedString,
     size: u64,
@@ -47,6 +51,37 @@ struct File {
     picture: Option<Arc<gpui::Image>>,
     /// How large it goes up made smaller, where making it smaller helps.
     smaller: Option<u64>,
+    /// Whether it is still being read: its tile stands at once, marked as
+    /// being prepared, and takes its picture and size when they are known.
+    reading: bool,
+}
+
+impl File {
+    /// What reading the file at `path` finds, off the view's thread: its
+    /// size, and where it is a picture its tile and the size it would go up
+    /// as made smaller. Nothing where it is not a file.
+    fn read(id: u64, path: PathBuf) -> Option<Self> {
+        let size = std::fs::metadata(&path)
+            .ok()
+            .filter(std::fs::Metadata::is_file)?
+            .len();
+        let name = path.file_name()?.to_string_lossy().into_owned();
+        // One decode for both.
+        let staging = crate::picture::at(&path)
+            .map(|bytes| crate::picture::staged(&bytes))
+            .unwrap_or_default();
+        let picture = staging.tile.and_then(crate::picture::picture).map(Arc::new);
+        let smaller = staging.smaller.filter(|made| *made < size);
+        Some(Self {
+            id,
+            path,
+            name: name.into(),
+            size,
+            picture,
+            smaller,
+            reading: false,
+        })
+    }
 }
 
 /// Who is to reach what is sent, as the three choices offered.
@@ -83,6 +118,8 @@ const LASTING: [Lasts; 3] = [Lasts::Always, Lasts::Day, Lasts::Week];
 /// The files waiting, and how they are to go.
 pub(super) struct Staged {
     files: Vec<File>,
+    /// The id the next file chosen takes.
+    next: u64,
     /// The conversation they were chosen in.
     belongs: Option<Conversation>,
     to: To,
@@ -108,14 +145,14 @@ impl Staged {
     fn new(belongs: Option<Conversation>, cx: &mut Context<Shell>) -> Self {
         Self {
             files: Vec::new(),
+            next: 0,
             belongs,
             to: To::default(),
             lasts: Lasts::default(),
             quality: Quality::default(),
             unfolded: false,
-            password: cx.new(|cx| {
-                TextInput::new(t!("Password for the link").to_string(), cx).obscured()
-            }),
+            password: cx
+                .new(|cx| TextInput::new(t!("Password for the link").to_string(), cx).obscured()),
         }
     }
 
@@ -245,15 +282,23 @@ impl Shell {
             .filter(|staged| staged.belongs == self.open && !staged.files.is_empty())
     }
 
+    /// Whether a file waiting to go out here is still being read.
+    pub(super) fn staged_preparing(&self) -> bool {
+        self.staged_here()
+            .is_some_and(|staged| staged.files.iter().any(|file| file.reading))
+    }
+
     /// Whether files are waiting to go out with the next message.
     pub(super) fn has_staged(&self) -> bool {
         self.staged_here().is_some()
     }
 
     /// Put the files at `paths` with what waits to go out with the next
-    /// message. They are read off the view's thread: a picture made into a
-    /// small copy to look at, and into the copy it would go up as, for its
-    /// size; anything else only for its size. No file is kept whole.
+    /// message. Each has its tile at once, marked as being prepared; they
+    /// are read off the view's thread, one after another, each tile filled
+    /// in as its file is: a picture made into a small copy to look at, and
+    /// into the copy it would go up as, for its size; anything else only
+    /// for its size. No file is kept whole.
     pub(super) fn stage_files(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         let open = self.open;
         let elsewhere = self
@@ -264,44 +309,52 @@ impl Shell {
         if elsewhere {
             self.panels.staged = Some(Staged::new(open, cx));
         }
-        let read = cx.background_executor().spawn(async move {
-            paths
-                .into_iter()
-                .filter_map(|path| {
-                    let size = std::fs::metadata(&path)
-                        .ok()
-                        .filter(std::fs::Metadata::is_file)?
-                        .len();
-                    let name = path.file_name()?.to_string_lossy().into_owned();
-                    // One decode for both, taken in turn with every other.
-                    let staging = crate::picture::at(&path)
-                        .map(|bytes| crate::picture::staged(&bytes))
-                        .unwrap_or_default();
-                    let picture = staging
-                        .tile
-                        .and_then(crate::picture::picture)
-                        .map(Arc::new);
-                    let smaller = staging.smaller.filter(|made| *made < size);
-                    Some(File {
-                        path,
-                        name: name.into(),
-                        size,
-                        picture,
-                        smaller,
-                    })
-                })
-                .collect::<Vec<_>>()
-        });
-        cx.spawn(async move |shell, cx| {
-            let files = read.await;
-            let _ = shell.update(cx, |shell, cx| {
-                if let Some(staged) = shell.panels.staged.as_mut()
-                    && staged.belongs == open
-                {
-                    staged.files.extend(files);
-                }
-                cx.notify();
+        let Some(staged) = self.panels.staged.as_mut() else {
+            return;
+        };
+        let mut waiting = Vec::new();
+        for path in paths {
+            let Some(name) = path.file_name() else {
+                continue;
+            };
+            let id = staged.next;
+            staged.next += 1;
+            staged.files.push(File {
+                id,
+                name: name.to_string_lossy().into_owned().into(),
+                path: path.clone(),
+                size: 0,
+                picture: None,
+                smaller: None,
+                reading: true,
             });
+            waiting.push((id, path));
+        }
+        cx.notify();
+        cx.spawn(async move |shell, cx| {
+            // In turn, not all at once: a large photo decoded whole takes
+            // its pixels' worth of memory while it is.
+            for (id, path) in waiting {
+                let read = cx
+                    .background_executor()
+                    .spawn(async move { File::read(id, path) })
+                    .await;
+                let landed = shell.update(cx, |shell, cx| {
+                    // Taken back, sent or left behind meanwhile: nothing to fill.
+                    if let Some(staged) = shell.panels.staged.as_mut()
+                        && let Some(at) = staged.files.iter().position(|file| file.id == id)
+                    {
+                        match read {
+                            Some(file) => staged.files[at] = file,
+                            None => drop(staged.files.remove(at)),
+                        }
+                        cx.notify();
+                    }
+                });
+                if landed.is_err() {
+                    return;
+                }
+            }
         })
         .detach();
     }
@@ -365,6 +418,12 @@ impl Shell {
         }
         if !sharing.expiring {
             how.lasts = Lasts::Always;
+        }
+        // What a tile still being prepared would go up without: its size,
+        // and whether it is a picture.
+        // Send stands greyed meanwhile, saying so; Enter does nothing.
+        if staged.files.iter().any(|file| file.reading) {
+            return false;
         }
         let inline = self.mumble_offered() && staged.quality(true) == Quality::Mumble;
         // All in the message, nothing is behind a link to seal.
@@ -522,10 +581,15 @@ fn tile(
                             .mt(px(1.0))
                             .text_size(px(10.0))
                             .text_color(theme.c.dim)
-                            .child(super::bytes_in_words(file.size)),
+                            .child(if file.reading {
+                                SharedString::from(format!("{}…", t!("Preparing")))
+                            } else {
+                                super::bytes_in_words(file.size).into()
+                            }),
                     ),
             ),
     };
+    let tile = tile.when(file.reading, |tile| tile.child(preparing(at, theme)));
     let name = file.name.clone();
     tile.child(
         div().absolute().top(px(4.0)).right(px(4.0)).child(
@@ -538,6 +602,30 @@ fn tile(
                 .on_click(cx.listener(move |shell, _, _, cx| shell.unstage(at, cx))),
         ),
     )
+}
+
+/// The mark along the foot of a tile whose file is still being read: a bar
+/// that runs while it waits, as the lightbox's over a picture on its way.
+fn preparing(at: usize, theme: &Theme) -> impl IntoElement + use<> {
+    div()
+        .debug_selector(move || format!("staged-preparing-{at}"))
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom_0()
+        .h(px(3.0))
+        .overflow_hidden()
+        .child(
+            div()
+                .h_full()
+                .w(gpui::relative(0.3))
+                .bg(theme.c.accent)
+                .with_animation(
+                    ("staged-preparing", at),
+                    gpui::Animation::new(std::time::Duration::from_millis(1100)).repeat(),
+                    |bar, delta| bar.ml(gpui::relative(delta * 1.3 - 0.3)),
+                ),
+        )
 }
 
 /// One of the things to decide, unfolded: what it is, its chips, and a
@@ -849,12 +937,18 @@ pub(super) fn render(
                             ChipButton::new(
                                 "staged-options",
                                 t!("Options"),
-                                if unfolded { "chevron-up" } else { "chevron-down" },
+                                if unfolded {
+                                    "chevron-up"
+                                } else {
+                                    "chevron-down"
+                                },
                             )
                             .tip(t!("Sending options"))
-                            .on_click(cx.listener(move |shell, _, _, cx| {
-                                shell.restage(|staged| staged.unfolded = !unfolded, cx);
-                            })),
+                            .on_click(cx.listener(
+                                move |shell, _, _, cx| {
+                                    shell.restage(|staged| staged.unfolded = !unfolded, cx);
+                                },
+                            )),
                         )
                         .child(
                             div()

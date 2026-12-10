@@ -12,9 +12,9 @@ use gpui::{
     App, Entity, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px,
 };
 
-use super::{Corner, IconButton};
 use super::super::marking::Mark;
 use super::super::text_input::TextInput;
+use super::{Corner, IconButton};
 use crate::theme::ActiveTheme;
 
 /// How tall the strip of buttons is, its rule under it included.

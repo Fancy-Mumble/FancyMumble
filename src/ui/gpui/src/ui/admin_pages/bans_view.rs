@@ -155,12 +155,8 @@ fn detail(bans: &Bans, _: &mut Context<Shell>) -> AnyElement {
         .flex()
         .flex_col()
         .gap(px(10.0))
-        .children(
-            form.fields
-                .iter()
-                .map(|(part, field)| {
-                    Field::new(part.label(), TextBox::new(field.clone()).named(part.id()))
-                }),
-        )
+        .children(form.fields.iter().map(|(part, field)| {
+            Field::new(part.label(), TextBox::new(field.clone()).named(part.id()))
+        }))
         .into_any_element()
 }

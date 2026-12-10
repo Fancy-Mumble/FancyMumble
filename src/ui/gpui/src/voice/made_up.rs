@@ -219,7 +219,9 @@ impl Recorder for MadeUpRecorder {
 /// The `bar`th of 48 bars of a made-up take `duration_ms` long, 0 to 100.
 fn bar_at(bar: u32, duration_ms: u32) -> u8 {
     let ms = u32::try_from(u64::from(duration_ms) * u64::from(bar) / 48).unwrap_or(0);
-    (f64::from(level_at(ms)) / LEVEL_HIGH * 100.0).round().min(100.0) as u8
+    (f64::from(level_at(ms)) / LEVEL_HIGH * 100.0)
+        .round()
+        .min(100.0) as u8
 }
 
 /// The voice message the made-up player holds.

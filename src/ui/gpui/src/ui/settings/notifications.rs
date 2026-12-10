@@ -3,7 +3,6 @@
 //! welcome message is, and for each happening whether it is heard and, for
 //! an expert, which sound it plays and how loud.
 
-
 use gpui::{Context, Div, IntoElement, ParentElement, SharedString, Styled, div, px};
 
 use super::super::Shell;

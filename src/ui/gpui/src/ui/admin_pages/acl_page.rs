@@ -71,12 +71,20 @@ pub(in crate::ui) struct AclPage {
 impl AclPage {
     /// The rule at `at` of the chosen channel, if it is the channel's own.
     fn own_rule_mut(&mut self, at: usize) -> Option<&mut AclRule> {
-        self.acl.as_mut()?.rules.get_mut(at).filter(|rule| !rule.inherited)
+        self.acl
+            .as_mut()?
+            .rules
+            .get_mut(at)
+            .filter(|rule| !rule.inherited)
     }
 
     /// The group at `at`, if it is the channel's own.
     fn own_group_mut(&mut self, at: usize) -> Option<&mut AclGroup> {
-        self.acl.as_mut()?.groups.get_mut(at).filter(|group| !group.from_parent)
+        self.acl
+            .as_mut()?
+            .groups
+            .get_mut(at)
+            .filter(|group| !group.from_parent)
     }
 
     /// What the name of the account `id` is, as far as is known.
@@ -85,7 +93,12 @@ impl AclPage {
             .iter()
             .find(|user| user.account == Some(id))
             .map(|user| user.name.clone())
-            .or_else(|| self.accounts.iter().find(|account| account.id == id).map(|account| account.name.clone()))
+            .or_else(|| {
+                self.accounts
+                    .iter()
+                    .find(|account| account.id == id)
+                    .map(|account| account.name.clone())
+            })
             .unwrap_or_else(|| t!("User #{{id}}", id = id))
     }
 
@@ -175,7 +188,9 @@ impl Shell {
         let items = vec![
             super::super::menu::Item::new(
                 &t!("Delete channel"),
-                super::super::menu::Command::Ask(super::super::menu::Question::DeleteChannel(channel)),
+                super::super::menu::Command::Ask(super::super::menu::Question::DeleteChannel(
+                    channel,
+                )),
             )
             .selector("menu-acl-delete")
             .danger(),
@@ -210,14 +225,26 @@ impl Shell {
 
     /// Change what narrows the tree; for channels with rules of their own,
     /// every channel's rules are asked for, once each.
-    pub(super) fn set_acl_filters(&mut self, change: impl FnOnce(&mut Filters), cx: &mut Context<Self>) {
-        let channels: Vec<ChannelId> = self.snapshot.channels.iter().map(|channel| channel.id).collect();
+    pub(super) fn set_acl_filters(
+        &mut self,
+        change: impl FnOnce(&mut Filters),
+        cx: &mut Context<Self>,
+    ) {
+        let channels: Vec<ChannelId> = self
+            .snapshot
+            .channels
+            .iter()
+            .map(|channel| channel.id)
+            .collect();
         let Some(page) = self.acl_page_mut() else {
             return;
         };
         change(&mut page.filters);
         let ask: Vec<ChannelId> = if page.filters.own_rules_only {
-            channels.into_iter().filter(|id| page.asked.insert(*id)).collect()
+            channels
+                .into_iter()
+                .filter(|id| page.asked.insert(*id))
+                .collect()
         } else {
             Vec::new()
         };
@@ -336,13 +363,13 @@ impl Shell {
     }
 
     /// Change the rule at `at`.
-    pub(super) fn change_acl_rule(&mut self, at: usize, change: impl FnOnce(&mut AclRule), cx: &mut Context<Self>) {
-        self.change_acl(
-            |page| {
-                page.own_rule_mut(at).map(change).is_some()
-            },
-            cx,
-        );
+    pub(super) fn change_acl_rule(
+        &mut self,
+        at: usize,
+        change: impl FnOnce(&mut AclRule),
+        cx: &mut Context<Self>,
+    ) {
+        self.change_acl(|page| page.own_rule_mut(at).map(change).is_some(), cx);
     }
 
     /// Open the rule at `at` in its card, with its fields; or close it.
@@ -367,27 +394,46 @@ impl Shell {
                 input
             })
         };
-        let group = field(rule.group.as_ref().map(ToString::to_string).unwrap_or_default(), cx);
-        let account = field(rule.user.map(|user| user.to_string()).unwrap_or_default(), cx);
+        let group = field(
+            rule.group
+                .as_ref()
+                .map(ToString::to_string)
+                .unwrap_or_default(),
+            cx,
+        );
+        let account = field(
+            rule.user.map(|user| user.to_string()).unwrap_or_default(),
+            cx,
+        );
         // A rule is for a group or for one account, never both: filling one
         // clears the other.
         let watch = vec![
             cx.subscribe(&group, move |shell, field, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Changed) {
                     let typed = field.read(cx).text().trim().to_owned();
-                    shell.change_acl_rule(at, |rule| {
-                        rule.group = Some(typed).filter(|typed| !typed.is_empty()).map(Into::into);
-                        rule.user = None;
-                    }, cx);
+                    shell.change_acl_rule(
+                        at,
+                        |rule| {
+                            rule.group = Some(typed)
+                                .filter(|typed| !typed.is_empty())
+                                .map(Into::into);
+                            rule.user = None;
+                        },
+                        cx,
+                    );
                 }
             }),
             cx.subscribe(&account, move |shell, field, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Changed) {
                     let typed = field.read(cx).text().trim().parse::<u32>().ok();
-                    shell.change_acl_rule(at, |rule| {
-                        rule.user = typed;
-                        rule.group = None;
-                    }, cx);
+                    shell.change_acl_rule(
+                        at,
+                        |rule| {
+                            rule.user = typed;
+                            rule.group = None;
+                        },
+                        cx,
+                    );
                 }
             }),
         ];
@@ -432,7 +478,12 @@ impl Shell {
     }
 
     /// Change the group at `at`.
-    pub(super) fn change_acl_group(&mut self, at: usize, change: impl FnOnce(&mut AclGroup), cx: &mut Context<Self>) {
+    pub(super) fn change_acl_group(
+        &mut self,
+        at: usize,
+        change: impl FnOnce(&mut AclGroup),
+        cx: &mut Context<Self>,
+    ) {
         self.change_acl(|page| page.own_group_mut(at).map(change).is_some(), cx);
     }
 
@@ -473,7 +524,13 @@ impl Shell {
     }
 
     /// Enter in a group's field adds who it names.
-    fn on_group_entry(&mut self, at: usize, among: Among, event: &InputEvent, cx: &mut Context<Self>) {
+    fn on_group_entry(
+        &mut self,
+        at: usize,
+        among: Among,
+        event: &InputEvent,
+        cx: &mut Context<Self>,
+    ) {
         if matches!(event, InputEvent::Submitted(_)) {
             self.add_to_acl_group(at, among, cx);
         }
@@ -496,7 +553,11 @@ impl Shell {
 
     /// Make the fields of the chosen channel's groups, filled from them.
     fn make_group_fields(&mut self, cx: &mut Context<Self>) {
-        let Some(groups) = self.acl_page().and_then(|page| page.acl.as_ref()).map(|acl| acl.groups.clone()) else {
+        let Some(groups) = self
+            .acl_page()
+            .and_then(|page| page.acl.as_ref())
+            .map(|acl| acl.groups.clone())
+        else {
             return;
         };
         let mut watch = Vec::new();
@@ -515,16 +576,20 @@ impl Shell {
                 let name = made(SharedString::default(), &group.name, cx);
                 let add = made(t!("User ID or name"), "", cx);
                 let exclude = made(t!("User ID or name"), "", cx);
-                watch.push(cx.subscribe(&name, move |shell, field, event: &InputEvent, cx| {
-                    if matches!(event, InputEvent::Changed) {
-                        let typed = field.read(cx).text().to_owned();
-                        shell.change_acl_group(at, |group| group.name = typed.into(), cx);
-                    }
-                }));
+                watch.push(
+                    cx.subscribe(&name, move |shell, field, event: &InputEvent, cx| {
+                        if matches!(event, InputEvent::Changed) {
+                            let typed = field.read(cx).text().to_owned();
+                            shell.change_acl_group(at, |group| group.name = typed.into(), cx);
+                        }
+                    }),
+                );
                 for (input, among) in [(&add, Among::Added), (&exclude, Among::Removed)] {
-                    watch.push(cx.subscribe(input, move |shell, _, event: &InputEvent, cx| {
-                        shell.on_group_entry(at, among, event, cx);
-                    }));
+                    watch.push(
+                        cx.subscribe(input, move |shell, _, event: &InputEvent, cx| {
+                            shell.on_group_entry(at, among, event, cx);
+                        }),
+                    );
                 }
                 GroupFields { name, add, exclude }
             })

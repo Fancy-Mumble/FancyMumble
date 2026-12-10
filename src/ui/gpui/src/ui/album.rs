@@ -97,6 +97,47 @@ struct Unfolded(HashSet<SharedString>);
 
 impl Global for Unfolded {}
 
+/// What stands for a picture that cannot be shown: a glyph saying why,
+/// and under it what it is. A tile that says nothing looks like a picture
+/// gone wrong, and the flag below it still copies its link.
+fn unshown(
+    tile: gpui::Stateful<gpui::Div>,
+    file: &Attachment,
+    gone: bool,
+    theme: &Theme,
+) -> gpui::Stateful<gpui::Div> {
+    let glyph = match (gone, file.open_to) {
+        (true, _) => "clock",
+        (false, OpenTo::Password) => "lock",
+        (false, _) => "image",
+    };
+    let size = file
+        .size
+        .map(|size| SharedString::from(super::size_in_words(size)));
+    tile.flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(px(6.0))
+        .px(px(12.0))
+        .pb(px(28.0))
+        .child(icon(glyph, 28.0, theme.c.dim))
+        .child(
+            div()
+                .max_w_full()
+                .truncate()
+                .text_size(px(12.0))
+                .text_color(theme.c.dim)
+                .child(file.name.clone()),
+        )
+        .children(size.map(|size| {
+            div()
+                .text_size(px(11.0))
+                .text_color(theme.c.dim)
+                .child(size)
+        }))
+}
+
 /// What names the album of message `index` among the unfolded ones.
 fn album_name(shell: &Shell, index: usize) -> SharedString {
     shell
@@ -243,17 +284,7 @@ impl Shell {
                             .object_fit(gpui::ObjectFit::Contain),
                     )
             }
-            None => {
-                let glyph = match (gone, file.open_to) {
-                    (true, _) => "clock",
-                    (false, OpenTo::Password) => "lock",
-                    (false, _) => "image",
-                };
-                tile.flex()
-                    .items_center()
-                    .justify_center()
-                    .child(icon(glyph, 28.0, theme.c.dim))
-            }
+            None => unshown(tile, file, gone, theme),
         };
         if let Some(flag) = self.reach_flag(file, (index, at), true, cx) {
             tile = tile.child(div().absolute().left(px(8.0)).bottom(px(8.0)).child(flag));

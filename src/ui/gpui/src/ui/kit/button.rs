@@ -99,8 +99,22 @@ fn coat(variant: Variant, tone: Tone, theme: &Theme) -> Coat {
         },
         // The web UI's TileClose: rgba(8,11,18,.78) under #dfe4ec.
         Variant::Glass => Coat {
-            fill: Some(gpui::Rgba { r: 8.0 / 255.0, g: 11.0 / 255.0, b: 18.0 / 255.0, a: 0.78 }.into()),
-            ink: gpui::Rgba { r: 223.0 / 255.0, g: 228.0 / 255.0, b: 236.0 / 255.0, a: 1.0 }.into(),
+            fill: Some(
+                gpui::Rgba {
+                    r: 8.0 / 255.0,
+                    g: 11.0 / 255.0,
+                    b: 18.0 / 255.0,
+                    a: 0.78,
+                }
+                .into(),
+            ),
+            ink: gpui::Rgba {
+                r: 223.0 / 255.0,
+                g: 228.0 / 255.0,
+                b: 236.0 / 255.0,
+                a: 1.0,
+            }
+            .into(),
             ..plain
         },
         Variant::Plated => Coat {
@@ -549,7 +563,10 @@ impl Button {
         let dark = theme.mode == crate::theme::Mode::Dark;
         let base = if dark { gpui::white() } else { gpui::black() };
         let wash = Hsla { a: 0.12, ..base };
-        let ink = Hsla { a: if dark { 0.3 } else { 0.26 }, ..base };
+        let ink = Hsla {
+            a: if dark { 0.3 } else { 0.26 },
+            ..base
+        };
         let selector = self.selector;
         div()
             .id(self.id)
@@ -572,7 +589,9 @@ impl Button {
                 Emphasis::Outlined => button.border_1().border_color(wash),
                 Emphasis::Text => button,
             })
-            .when_some(self.glyph, |button, glyph| button.child(icon(glyph, 14.0, ink)))
+            .when_some(self.glyph, |button, glyph| {
+                button.child(icon(glyph, 14.0, ink))
+            })
             .child(crate::ui::widgets::label(&self.label, theme))
     }
 }
@@ -627,7 +646,9 @@ impl RenderOnce for Button {
             .cursor_pointer()
             .text_size(px(text))
             .text_color(ink)
-            .when(outlined, |button| button.border_1().border_color(theme.c.line2))
+            .when(outlined, |button| {
+                button.border_1().border_color(theme.c.line2)
+            })
             .when(self.size == Size::Compact, |button| {
                 button.font_weight(gpui::FontWeight::MEDIUM)
             })

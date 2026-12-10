@@ -13,7 +13,9 @@ use std::time::{Duration, Instant};
 
 use fancy_screenshare::encode::EncodeSettings;
 use fancy_screenshare::viewer::{DeliveryMode, StreamViewer, ViewerFrame, ViewerSink, ViewerState};
-use fancy_screenshare::{BroadcastSource, BroadcastState, FrameSource, ScreenBroadcaster, SignalSink};
+use fancy_screenshare::{
+    BroadcastSource, BroadcastState, FrameSource, ScreenBroadcaster, SignalSink,
+};
 use gpui::SharedString;
 use mumble_tauri_lib::engine_api::EngineHandle;
 
@@ -201,10 +203,16 @@ impl Media for RealMedia {
         if self.pattern {
             return super::made_up::pattern_thumbnail(source);
         }
-        let url = fancy_screenshare::sources::capture_thumbnail(kind_of(source.kind), source.id, 320).ok()?;
+        let url =
+            fancy_screenshare::sources::capture_thumbnail(kind_of(source.kind), source.id, 320)
+                .ok()?;
         let encoded = url.strip_prefix("data:image/jpeg;base64,")?;
-        let jpeg = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, encoded).ok()?;
-        Some(Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Jpeg, jpeg)))
+        let jpeg =
+            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, encoded).ok()?;
+        Some(Arc::new(gpui::Image::from_bytes(
+            gpui::ImageFormat::Jpeg,
+            jpeg,
+        )))
     }
 
     fn broadcast(&self, start: Start) -> Result<Box<dyn Broadcast>, String> {
@@ -438,7 +446,10 @@ impl Viewing {
         if let Err(TrySendError::Full(_)) = units.try_send(unit) {
             // The decoder is behind: what it misses breaks what follows, and
             // it asks for a keyframe when it notices.
-            tracing::debug!(session = self.session, "share: decoder behind, a unit dropped");
+            tracing::debug!(
+                session = self.session,
+                "share: decoder behind, a unit dropped"
+            );
         }
     }
 }
