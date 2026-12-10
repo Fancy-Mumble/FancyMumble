@@ -39,5 +39,7 @@
   "Default landing": "Standard-Kanal",
   "{{uses}} of {{max}} used": "{{uses}} von {{max}} genutzt",
   "Used by {{uses}}": "Von {{uses}} genutzt",
-  "This server does not support invite links.": "Dieser Server unterstützt keine Einladungslinks."
+  "This server does not support invite links.": "Dieser Server unterstützt keine Einladungslinks.",
+  "Mumble image": "Mumble-Bild",
+  "In the message, as any Mumble client shows it": "In der Nachricht, wie jeder Mumble-Client es zeigt"
 }

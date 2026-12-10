@@ -164,3 +164,50 @@ fn a_drawn_theme_stands_the_composer_as_three_plates_with_a_worded_send(cx: &mut
     assert_eq!(send.left(), field.right() - px(3.0));
     assert!(cx.debug_bounds("composer-hint").is_some());
 }
+
+#[gpui::test]
+fn a_picture_chosen_as_a_mumble_image_goes_in_the_message_and_the_rest_is_shared(
+    cx: &mut TestAppContext,
+) {
+    use crate::engine::Engine as _;
+    let (shell, engine, cx) = shell(cx);
+    let (folder, notes, picture) = files("mumble");
+    cx.executor().allow_parking();
+    stage(&shell, vec![picture.clone(), notes.clone()], cx);
+    let before = engine.messages(Conversation::Channel(1)).len();
+    // As it is, or in the message: the picture is too small to shrink.
+    click(cx, "staged-options");
+    click(cx, "share-quality-1");
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(
+            shell.staged_summary().as_deref(),
+            Some("Mumble image · This channel")
+        );
+    });
+    click(cx, "send");
+    cx.run_until_parked();
+    // The note is shared as a file; the picture is not.
+    let shares = engine.shares();
+    let [(_, sent, _)] = &shares[..] else {
+        panic!("one share: {shares:?}");
+    };
+    assert_eq!(sent, &[notes]);
+    let messages = engine.messages(Conversation::Channel(1));
+    assert!(
+        messages[before..]
+            .iter()
+            .any(|message| message.html.contains("<img src=\"data:image/")),
+        "the picture is in a message of its own"
+    );
+
+    // Pictures alone: who can reach them is whoever reads the message.
+    stage(&shell, vec![picture], cx);
+    click(cx, "staged-options");
+    click(cx, "share-quality-1");
+    assert!(cx.debug_bounds("share-to-0").is_none());
+    assert!(cx.debug_bounds("share-lasts-0").is_none());
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.staged_summary().as_deref(), Some("Mumble image"));
+    });
+    let _ = std::fs::remove_dir_all(folder);
+}

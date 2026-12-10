@@ -27,5 +27,7 @@
   "Preparing": "Préparation",
   "{{value}} shops": "{{value}} boutiques",
   "{{value}} shipping": "Livraison : {{value}}",
-  "★ {{value}}": "★ {{value}}"
+  "★ {{value}}": "★ {{value}}",
+  "Mumble image": "Image Mumble",
+  "In the message, as any Mumble client shows it": "Dans le message, comme tout client Mumble l'affiche"
 }

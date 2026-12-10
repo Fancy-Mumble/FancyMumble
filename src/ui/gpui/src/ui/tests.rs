@@ -3604,9 +3604,11 @@ fn files_wait_above_the_composer_and_go_out_with_the_message_as_chosen(cx: &mut 
     stage(vec![notes.clone()], cx);
 
     // Unfolded: behind a password, for a day. (A picture that comes out no
-    // smaller compressed has no quality to choose, as in the web UI.)
+    // smaller compressed is not offered compressed, as in the web UI: only
+    // as it is, or in the message as a stock Mumble client sends it.)
     click(cx, "staged-options");
-    assert!(cx.debug_bounds("share-quality-1").is_none());
+    assert!(cx.debug_bounds("share-quality-1").is_some());
+    assert!(cx.debug_bounds("share-quality-2").is_none());
     click(cx, "share-to-2");
     click(cx, "share-lasts-1");
     // A link that is to have a password and has none does not go.
