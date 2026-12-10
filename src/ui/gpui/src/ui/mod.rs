@@ -1504,6 +1504,27 @@ impl Shell {
         cx.notify();
     }
 
+    /// Count `conversation` read in the snapshot the view draws from.
+    fn clear_unread(&mut self, conversation: Conversation) {
+        let unread = match conversation {
+            Conversation::Channel(id) => self
+                .snapshot
+                .channels
+                .iter_mut()
+                .find(|channel| channel.id == id)
+                .map(|channel| &mut channel.unread),
+            Conversation::Direct(session) => self
+                .snapshot
+                .users
+                .iter_mut()
+                .find(|user| user.session == session)
+                .map(|user| &mut user.unread),
+        };
+        if let Some(unread) = unread {
+            *unread = 0;
+        }
+    }
+
     /// Put `conversation` on screen.
     pub(super) fn open_conversation(&mut self, conversation: Conversation, cx: &mut Context<Self>) {
         if self.open != Some(conversation) {
@@ -1516,6 +1537,10 @@ impl Shell {
             self.open = Some(conversation);
             self.engine.open(conversation);
             self.reload_messages(cx);
+            // Opened is read, once the rule where reading left off is
+            // placed: its badge goes now, not at the next snapshot, or a
+            // second click on the same row would open it again.
+            self.clear_unread(conversation);
             // The one on screen is listed even when it is empty.
             if self.chrome.hide_empty {
                 self.lay_out_column();

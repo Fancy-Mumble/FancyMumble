@@ -163,6 +163,33 @@ fn clicking_a_channel_reads_it_and_join_moves_into_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_click_on_somebody_with_unread_words_opens_them(cx: &mut TestAppContext) {
+    let (shell, engine, cx) = shell(cx);
+    let unread = |engine: &DemoEngine| {
+        engine
+            .snapshot()
+            .users
+            .iter()
+            .find(|user| user.session == 3)
+            .map(|user| user.unread)
+    };
+    engine.say_as(3, "Rin", Conversation::Direct(3), "psst");
+    cx.run_until_parked();
+    assert_eq!(unread(&engine), Some(1));
+    click(cx, "user-3");
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.open, Some(Conversation::Direct(3)));
+        assert!(shell.info.is_none(), "no card on the way");
+        assert_eq!(shell.messages.len(), 1);
+    });
+    cx.run_until_parked();
+    assert_eq!(unread(&engine), Some(0));
+    // Read, the row goes back to keeping their card.
+    click(cx, "user-3");
+    shell.read_with(cx, |shell, _| assert!(shell.info.is_some()));
+}
+
+#[gpui::test]
 fn a_click_on_somebody_keeps_their_card_and_its_line_writes_to_them(cx: &mut TestAppContext) {
     let (shell, engine, cx) = shell(cx);
     click(cx, "user-3");
