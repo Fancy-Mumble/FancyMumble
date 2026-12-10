@@ -1,6 +1,6 @@
 //! What the demo server says of looking after it: the plugins it holds,
-//! which its administrator can switch, reload, install and remove, and its
-//! file store.
+//! which its administrator can switch, reload, install and remove, its file
+//! store, and its audit log.
 
 use crate::engine::{AdminNews, AdminPlugin, AdminPlugins, PluginAck, PluginTask, ServerFacts};
 
@@ -21,6 +21,8 @@ pub(crate) struct Desk {
     pub asked: Vec<PluginTask>,
     /// Its file store.
     pub store: super::file_store::Store,
+    /// Its audit log.
+    pub audit: super::audit_log::Log,
 }
 
 impl Desk {
@@ -67,6 +69,7 @@ impl Desk {
             refuse_next: None,
             asked: Vec::new(),
             store: super::file_store::Store::seeded(),
+            audit: super::audit_log::Log::seeded(),
         }
     }
 

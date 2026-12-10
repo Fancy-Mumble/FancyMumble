@@ -13,6 +13,8 @@ mod acl_model;
 mod acl_page;
 mod acl_rules;
 mod acl_view;
+mod audit;
+mod audit_view;
 mod bans;
 mod bans_view;
 mod files;
@@ -65,10 +67,11 @@ pub(super) enum AdminPage {
     ServerPlugins,
     Marketplace,
     FileServer,
+    AuditLog,
 }
 
 impl AdminPage {
-    pub(super) const ALL: [Self; 7] = [
+    pub(super) const ALL: [Self; 8] = [
         Self::Users,
         Self::Roles,
         Self::Bans,
@@ -76,6 +79,7 @@ impl AdminPage {
         Self::ServerPlugins,
         Self::Marketplace,
         Self::FileServer,
+        Self::AuditLog,
     ];
 
     /// What the web UI calls it (`AdminPageId`); its entry in the column
@@ -89,6 +93,7 @@ impl AdminPage {
             Self::ServerPlugins => "serverPlugins",
             Self::Marketplace => "marketplace",
             Self::FileServer => "fileServer",
+            Self::AuditLog => "auditLog",
         }
     }
 
@@ -107,6 +112,7 @@ impl AdminPage {
             Self::ServerPlugins => t!("Server Plugins"),
             Self::Marketplace => t!("Marketplace"),
             Self::FileServer => t!("File server"),
+            Self::AuditLog => t!("Audit log"),
         }
     }
 
@@ -134,6 +140,8 @@ impl AdminPage {
             Self::ServerPlugins | Self::Marketplace => root.has(Right::WRITE),
             // And a file store to look after.
             Self::FileServer => shell.engine.file_store().is_some() && root.has(Right::WRITE),
+            // And a server that keeps one.
+            Self::AuditLog => shell.audit_log_supported() && root.has(Right::WRITE),
         }
     }
 }
@@ -148,6 +156,7 @@ pub(super) struct Open {
     plugins: Option<plugins::Plugins>,
     market: Option<market::Market>,
     files: Option<files::FileServer>,
+    audit: Option<audit::Audit>,
 }
 
 impl Shell {
@@ -169,6 +178,7 @@ impl Shell {
             plugins: None,
             market: None,
             files: None,
+            audit: None,
         });
         match page {
             AdminPage::Users => self.open_users(cx),
@@ -178,6 +188,7 @@ impl Shell {
             AdminPage::ServerPlugins => self.open_server_plugins(cx),
             AdminPage::Marketplace => self.open_market(cx),
             AdminPage::FileServer => self.open_files(cx),
+            AdminPage::AuditLog => self.open_audit(cx),
         }
         cx.notify();
     }
@@ -210,7 +221,8 @@ impl Shell {
             || open.acl.as_mut().is_some_and(acl_page::AclPage::dismiss)
             || open.plugins.as_mut().is_some_and(plugins::Plugins::dismiss)
             || open.market.as_mut().is_some_and(market::Market::dismiss)
-            || open.files.as_mut().is_some_and(files::FileServer::dismiss);
+            || open.files.as_mut().is_some_and(files::FileServer::dismiss)
+            || open.audit.as_mut().is_some_and(audit::Audit::dismiss);
         if dismissed {
             cx.notify();
         }
@@ -258,6 +270,9 @@ impl Shell {
                 }
             }
             AdminNews::Files(news) => self.files_news(news, cx),
+            AdminNews::AuditPage(page) => self.audit_took_page(page),
+            AdminNews::AuditEntry(entry) => self.audit_took_entry(entry),
+            AdminNews::AuditFacts(facts) => self.audit_took_facts(facts),
         }
         cx.notify();
     }
@@ -306,6 +321,7 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> O
             cx,
         ),
         AdminPage::FileServer => files_view::render(open.files.as_ref()?, shell, theme, cx),
+        AdminPage::AuditLog => audit_view::render(open.audit.as_ref()?, shell, theme, cx),
     };
     Some(
         div()

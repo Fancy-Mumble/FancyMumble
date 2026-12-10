@@ -11,6 +11,7 @@ mod file_wire;
 mod link_cards;
 mod profiles;
 mod register;
+mod audit_log;
 mod file_store;
 mod server_admin;
 mod shares;
@@ -1647,6 +1648,21 @@ impl Engine for DemoEngine {
         if let Some(news) = self.admin_desk(|desk| desk.store.answer(task)) {
             self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Files(news)));
         }
+    }
+
+    fn audit_query(&self, query: crate::engine::AuditQuery) {
+        if let Some(page) = self.admin_desk(|desk| desk.audit.answer(query)) {
+            self.tell(EngineEvent::ServerAdmin(
+                crate::engine::AdminNews::AuditPage(page),
+            ));
+        }
+    }
+
+    fn audit_facts(&self) -> Option<crate::engine::AuditFacts> {
+        if !self.onboarding_offered() {
+            return None;
+        }
+        Some(self.admin_desk(|desk| desk.audit.facts))
     }
 
     fn server_plugins(&self) -> Vec<crate::engine::ServerPlugin> {

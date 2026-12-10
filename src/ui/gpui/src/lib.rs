@@ -10,6 +10,7 @@
 
 
 mod assets;
+mod audit_query;
 mod away;
 mod bans;
 mod carry;

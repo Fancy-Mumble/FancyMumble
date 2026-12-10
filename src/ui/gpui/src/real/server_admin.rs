@@ -11,7 +11,9 @@ use std::time::Instant;
 use mumble_tauri_lib::engine_api::server_admin::PluginAck;
 
 use super::Shared;
-use crate::engine::{AdminNews, EngineEvent, FileNews, FileTask, PluginTask};
+use crate::engine::{
+    AdminNews, AuditPage, AuditQuery, EngineEvent, FileNews, FileTask, PluginTask,
+};
 
 impl Shared {
     /// Do `task` on the runtime.
@@ -29,6 +31,26 @@ impl Shared {
                     ok: false,
                     error: Some(error),
                     verb: verb.map(str::to_owned),
+                })));
+            }
+        }));
+    }
+
+    /// Send `query` to the audit log. One that cannot be sent is answered
+    /// as a page that says why.
+    pub(super) fn audit_query(
+        self: &Arc<Self>,
+        runtime: &tokio::runtime::Handle,
+        query: AuditQuery,
+    ) {
+        let shared = Arc::clone(self);
+        drop(runtime.spawn(async move {
+            let query_id = query.query_id.clone();
+            if let Err(error) = shared.engine.query_audit(query).await {
+                shared.tell(EngineEvent::ServerAdmin(AdminNews::AuditPage(AuditPage {
+                    query_id,
+                    error: Some(error),
+                    ..AuditPage::default()
                 })));
             }
         }));

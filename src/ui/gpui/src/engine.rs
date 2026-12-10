@@ -1790,6 +1790,14 @@ pub(crate) trait Engine: Send + Sync + 'static {
     /// [`EngineEvent::ServerAdmin`].
     fn file_admin(&self, _task: FileTask) {}
 
+    /// Ask the server's audit log; answered as [`EngineEvent::ServerAdmin`].
+    fn audit_query(&self, _query: AuditQuery) {}
+
+    /// What the server last said of its audit log, if anything.
+    fn audit_facts(&self) -> Option<AuditFacts> {
+        None
+    }
+
     /// Screen sharing: what can be shared, sharing it, watching others',
     /// and drawing on them.
     fn media(&self) -> std::sync::Arc<dyn crate::share::Media>;

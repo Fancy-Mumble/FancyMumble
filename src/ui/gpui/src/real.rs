@@ -778,6 +778,15 @@ impl Shared {
             api::EngineEvent::PluginAdminAck(ack) => self.tell(EngineEvent::ServerAdmin(
                 crate::engine::AdminNews::PluginAck(ack),
             )),
+            api::EngineEvent::AuditPage(page) => self.tell(EngineEvent::ServerAdmin(
+                crate::engine::AdminNews::AuditPage(page),
+            )),
+            api::EngineEvent::AuditEntry(entry) => self.tell(EngineEvent::ServerAdmin(
+                crate::engine::AdminNews::AuditEntry(entry),
+            )),
+            api::EngineEvent::AuditConfig(facts) => self.tell(EngineEvent::ServerAdmin(
+                crate::engine::AdminNews::AuditFacts(facts),
+            )),
             api::EngineEvent::Typing { channel, session } => {
                 self.tell(EngineEvent::Typing { channel, session });
             }
@@ -1794,6 +1803,14 @@ impl Engine for RealEngine {
 
     fn file_admin(&self, task: crate::engine::FileTask) {
         self.shared.file_admin(self.runtime.handle(), task);
+    }
+
+    fn audit_query(&self, query: crate::engine::AuditQuery) {
+        self.shared.audit_query(self.runtime.handle(), query);
+    }
+
+    fn audit_facts(&self) -> Option<crate::engine::AuditFacts> {
+        self.shared.engine.audit_facts()
     }
 
     fn set_reconnecting(&self, reconnecting: bool) {

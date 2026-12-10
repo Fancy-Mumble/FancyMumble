@@ -1239,7 +1239,7 @@ fn preview(
 }
 
 /// `at_ms` in the reader's zone, the date as they chose to read dates.
-fn local_time(at_ms: u64) -> String {
+pub(super) fn local_time(at_ms: u64) -> String {
     use chrono::TimeZone as _;
     let Some(at) = i64::try_from(at_ms)
         .ok()
