@@ -15,12 +15,15 @@ mod acl_rules;
 mod acl_view;
 mod bans;
 mod bans_view;
+mod plugins;
+mod plugins_view;
 mod role_display;
 mod role_grants;
 mod role_members;
 mod roles;
 mod roles_page;
 mod roles_view;
+mod server_parts;
 mod users;
 mod users_view;
 
@@ -29,11 +32,13 @@ use gpui::{
 };
 
 use super::Shell;
-use crate::engine::{Acl, Ban, Registered};
+use crate::engine::{Acl, AdminNews, Ban, Registered};
 use crate::rights::Right;
 use crate::theme::Theme;
 use crate::words::t;
 
+#[cfg(test)]
+pub(super) use plugins::LOAD_TIMEOUT as PLUGINS_LOAD_TIMEOUT;
 pub(super) use users::Act;
 
 /// The channel a server keeps its roles in, as groups.
@@ -46,10 +51,17 @@ pub(super) enum AdminPage {
     Roles,
     Bans,
     Acl,
+    ServerPlugins,
 }
 
 impl AdminPage {
-    pub(super) const ALL: [Self; 4] = [Self::Users, Self::Roles, Self::Bans, Self::Acl];
+    pub(super) const ALL: [Self; 5] = [
+        Self::Users,
+        Self::Roles,
+        Self::Bans,
+        Self::Acl,
+        Self::ServerPlugins,
+    ];
 
     /// What the web UI calls it (`AdminPageId`); its entry in the column
     /// is `admin-<id>`.
@@ -59,6 +71,7 @@ impl AdminPage {
             Self::Roles => "roles",
             Self::Bans => "bans",
             Self::Acl => "acl",
+            Self::ServerPlugins => "serverPlugins",
         }
     }
 
@@ -74,6 +87,7 @@ impl AdminPage {
             Self::Roles => t!("Roles"),
             Self::Bans => t!("Ban List"),
             Self::Acl => t!("Channels / ACL"),
+            Self::ServerPlugins => t!("Server Plugins"),
         }
     }
 
@@ -96,6 +110,9 @@ impl AdminPage {
                 .channels
                 .iter()
                 .any(|channel| channel.rights.has(Right::WRITE)),
+            // Server-admin rights are Write at the root, the gate the
+            // server puts before every one of these.
+            Self::ServerPlugins => root.has(Right::WRITE),
         }
     }
 }
@@ -107,6 +124,7 @@ pub(super) struct Open {
     roles: Option<roles_page::RolesPage>,
     bans: Option<bans::Bans>,
     acl: Option<acl_page::AclPage>,
+    plugins: Option<plugins::Plugins>,
 }
 
 impl Shell {
@@ -125,12 +143,14 @@ impl Shell {
             roles: None,
             bans: None,
             acl: None,
+            plugins: None,
         });
         match page {
             AdminPage::Users => self.open_users(cx),
             AdminPage::Roles => self.open_roles(None, cx),
             AdminPage::Bans => self.open_bans(),
             AdminPage::Acl => self.open_acl_page(None, cx),
+            AdminPage::ServerPlugins => self.open_server_plugins(cx),
         }
         cx.notify();
     }
@@ -160,7 +180,8 @@ impl Shell {
         let dismissed = open.users.as_mut().is_some_and(users::Users::dismiss)
             || open.bans.as_mut().is_some_and(bans::Bans::dismiss)
             || open.roles.as_mut().is_some_and(roles_page::RolesPage::dismiss)
-            || open.acl.as_mut().is_some_and(acl_page::AclPage::dismiss);
+            || open.acl.as_mut().is_some_and(acl_page::AclPage::dismiss)
+            || open.plugins.as_mut().is_some_and(plugins::Plugins::dismiss);
         if dismissed {
             cx.notify();
         }
@@ -187,6 +208,24 @@ impl Shell {
             page.take(bans);
             cx.notify();
         }
+    }
+
+    /// The server said something of looking after it: for the pages that
+    /// show its plugins.
+    pub(super) fn admin_news(&mut self, news: AdminNews, cx: &mut Context<Self>) {
+        match news {
+            AdminNews::Plugins(list) => {
+                if let Some(page) = self.plugins_page_mut() {
+                    page.take(list);
+                }
+            }
+            AdminNews::PluginAck(ack) => {
+                if self.plugins_page_mut().is_some_and(|page| page.acked(&ack)) {
+                    self.refresh_plugins(cx);
+                }
+            }
+        }
+        cx.notify();
     }
 
     /// The server sent a channel's rules: the root's are its roles.
@@ -219,6 +258,12 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> O
         }
         AdminPage::Bans => bans_view::render(open.bans.as_ref()?, theme, cx),
         AdminPage::Acl => acl_view::render(shell, open.acl.as_ref()?, theme, cx),
+        AdminPage::ServerPlugins => plugins_view::render(
+            open.plugins.as_ref()?,
+            shell.plugin_admin_supported(),
+            theme,
+            cx,
+        ),
     };
     Some(
         div()
@@ -240,6 +285,9 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> O
 /// What the page of the administration on show has open over the window:
 /// its dialogs.
 pub(super) fn overlay(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> Option<AnyElement> {
-    let users = shell.panels.admin_page.as_ref()?.users.as_ref()?;
-    users_view::dialogs(shell, users, theme, cx)
+    let open = shell.panels.admin_page.as_ref()?;
+    if let Some(plugins) = open.plugins.as_ref() {
+        return plugins_view::dialog(plugins, cx);
+    }
+    users_view::dialogs(shell, open.users.as_ref()?, theme, cx)
 }

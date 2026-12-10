@@ -109,6 +109,12 @@ icons![
     "heading",
     "list",
     "type",
+    // The server's plugins and the marketplace.
+    "power",
+    "puzzle",
+    "refresh-cw",
+    "store",
+    "globe",
 ];
 
 /// The application's icon, the web client's: the window's, the tray's and

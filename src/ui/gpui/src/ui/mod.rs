@@ -88,6 +88,8 @@ mod tests_dock;
 #[cfg(test)]
 mod tests_admin_pages;
 #[cfg(test)]
+mod tests_admin_server;
+#[cfg(test)]
 mod tests_settings;
 #[cfg(test)]
 mod tests_themes;
@@ -1062,6 +1064,7 @@ impl Shell {
             EngineEvent::Account(news) => self.account_news(news, cx),
             EngineEvent::Onboarding(news) => self.onboarding_news(news, cx),
             EngineEvent::PluginsChanged => self.read_plugins(),
+            EngineEvent::ServerAdmin(news) => self.admin_news(news, cx),
             EngineEvent::UserTalking { session, talking } => self.user_talking(session, talking),
             EngineEvent::NewMessage { conversation } => self.new_message(conversation, cx),
         }
