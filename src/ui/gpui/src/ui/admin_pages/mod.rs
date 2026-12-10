@@ -18,6 +18,8 @@ mod bans_view;
 mod countries;
 mod invites;
 mod invites_view;
+mod livery;
+mod livery_view;
 mod role_display;
 mod role_grants;
 mod role_members;
@@ -43,6 +45,8 @@ use crate::words::t;
 pub(super) use server_settings::ANSWER as SETTINGS_ANSWER;
 #[cfg(test)]
 pub(super) use invites::DEADLINE as INVITES_DEADLINE;
+#[cfg(test)]
+pub(super) use livery::Slot as LiverySlot;
 pub(super) use users::Act;
 
 /// The channel a server keeps its roles in, as groups.
@@ -57,16 +61,18 @@ pub(super) enum AdminPage {
     Acl,
     ServerSettings,
     Invites,
+    Livery,
 }
 
 impl AdminPage {
-    pub(super) const ALL: [Self; 6] = [
+    pub(super) const ALL: [Self; 7] = [
         Self::Users,
         Self::Roles,
         Self::Bans,
         Self::Acl,
         Self::ServerSettings,
         Self::Invites,
+        Self::Livery,
     ];
 
     /// What the web UI calls it (`AdminPageId`); its entry in the column
@@ -79,6 +85,7 @@ impl AdminPage {
             Self::Acl => "acl",
             Self::ServerSettings => "serverSettings",
             Self::Invites => "invites",
+            Self::Livery => "livery",
         }
     }
 
@@ -96,6 +103,7 @@ impl AdminPage {
             Self::Acl => t!("Channels / ACL"),
             Self::ServerSettings => t!("Server settings"),
             Self::Invites => t!("Invites"),
+            Self::Livery => t!("Livery"),
         }
     }
 
@@ -125,6 +133,9 @@ impl AdminPage {
             // without invites says so on the page, where the operator
             // learns where to switch them on.
             Self::Invites => root.has(Right::WRITE),
+            // The server takes a change to its livery only from who may
+            // write the root's rules.
+            Self::Livery => root.has(Right::WRITE),
         }
     }
 }
@@ -138,6 +149,7 @@ pub(super) struct Open {
     acl: Option<acl_page::AclPage>,
     settings: Option<server_settings::SettingsPage>,
     invites: Option<invites::InvitesPage>,
+    livery: Option<livery::LiveryPage>,
 }
 
 impl Shell {
@@ -158,6 +170,7 @@ impl Shell {
             acl: None,
             settings: None,
             invites: None,
+            livery: None,
         });
         match page {
             AdminPage::Users => self.open_users(cx),
@@ -166,6 +179,7 @@ impl Shell {
             AdminPage::Acl => self.open_acl_page(None, cx),
             AdminPage::ServerSettings => self.open_server_settings(cx),
             AdminPage::Invites => self.open_invites(cx),
+            AdminPage::Livery => self.open_livery(cx),
         }
         cx.notify();
     }
@@ -200,7 +214,8 @@ impl Shell {
                 .settings
                 .as_mut()
                 .is_some_and(server_settings::SettingsPage::dismiss)
-            || open.invites.as_mut().is_some_and(invites::InvitesPage::dismiss);
+            || open.invites.as_mut().is_some_and(invites::InvitesPage::dismiss)
+            || open.livery.as_mut().is_some_and(livery::LiveryPage::dismiss);
         if dismissed {
             cx.notify();
         }
@@ -227,6 +242,7 @@ impl Shell {
             AdminNews::Settings => self.server_settings_news(None, cx),
             AdminNews::SettingsRefused(reason) => self.server_settings_news(Some(reason), cx),
             AdminNews::Invites(news) => self.invites_news(news, cx),
+            AdminNews::LiveryRefused(reason) => self.livery_refused(reason, cx),
         }
     }
 
@@ -273,6 +289,7 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> O
             server_settings_view::render(open.settings.as_ref()?, theme, cx)
         }
         AdminPage::Invites => invites_view::render(open.invites.as_ref()?, cx),
+        AdminPage::Livery => livery_view::render(shell, open.livery.as_ref()?, theme, cx),
     };
     Some(
         div()

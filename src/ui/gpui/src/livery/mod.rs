@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use gpui::SharedString;
 
-pub(crate) use colours::Dressed;
+pub(crate) use colours::{CONTRAST_ACCENT, Dressed, clamp};
 pub(crate) use ledger::Ledger;
 pub(crate) use page::Landing;
 pub(crate) use shelf::{Kept, Shelf};

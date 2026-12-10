@@ -90,6 +90,8 @@ mod tests_admin_pages;
 #[cfg(test)]
 mod tests_admin_invites;
 #[cfg(test)]
+mod tests_admin_livery;
+#[cfg(test)]
 mod tests_admin_settings;
 #[cfg(test)]
 mod tests_settings;
@@ -1056,7 +1058,10 @@ impl Shell {
             EngineEvent::Done(says) => self.toast(says, toasts::Kind::Done, cx),
             EngineEvent::Typing { channel, session } => self.saw_typing(channel, session, cx),
             EngineEvent::LiveryProbed { key, livery } => self.livery_probed(&key, livery, cx),
-            EngineEvent::LiveryChanged => self.liveries_changed(cx),
+            EngineEvent::LiveryChanged => {
+                self.liveries_changed(cx);
+                self.livery_page_news(cx);
+            }
             EngineEvent::CurrentChannelChanged => {
                 self.take_snapshot();
                 self.follow_current_channel(self.was_in);
