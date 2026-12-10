@@ -1036,7 +1036,10 @@ fn a_users_menu_sets_their_volume_and_remembers_it(cx: &mut TestAppContext) {
     let (shell, engine, cx) = shell(cx);
     right_click(cx, "user-3");
     shell.read_with(cx, |shell, _| assert!(shell.menu.is_some()));
-    click(cx, "menu-Mute here");
+    // The bar's start: not heard here at all.
+    let bar = cx.debug_bounds("menu-volume").expect("the bar");
+    cx.simulate_click(gpui::point(bar.left(), bar.center().y), Modifiers::none());
+    cx.run_until_parked();
     assert_eq!(
         engine.actions(),
         [Action::SetUserVolume {
@@ -1045,15 +1048,22 @@ fn a_users_menu_sets_their_volume_and_remembers_it(cx: &mut TestAppContext) {
         }]
     );
     shell.read_with(cx, |shell, _| {
-        assert!(shell.menu.is_none(), "choosing closes the menu");
+        assert!(shell.menu.is_some(), "a bar is dragged, and the menu stays");
         assert_eq!(shell.volumes.get(&3), Some(&0.0));
         // Kept by who she is, not by this connection's number for her.
         assert_eq!(shell.volumes.kept().get("h3"), Some(&0.0));
     });
-    // Back as she is sent: nothing left to keep.
-    right_click(cx, "user-3");
-    click(cx, "menu-Volume 100%");
-    shell.read_with(cx, |shell, _| assert!(shell.volumes.kept().is_empty()));
+    // Back about as she is sent, at the bar's middle.
+    let bar = cx.debug_bounds("menu-volume").expect("the bar");
+    cx.simulate_click(bar.center(), Modifiers::none());
+    cx.run_until_parked();
+    shell.read_with(cx, |shell, _| {
+        let kept = shell.volumes.kept().get("h3").copied();
+        assert!(
+            kept.is_none_or(|kept| (kept - 1.0).abs() < 0.05),
+            "{kept:?}"
+        );
+    });
 }
 
 #[gpui::test]

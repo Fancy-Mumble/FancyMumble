@@ -8,7 +8,9 @@ use gpui::{
 };
 
 use super::Shell;
-use super::kit::{Avatar, Button, Dialog, Emphasis, MenuItem, Sheet, Tone, frame_radius, icon};
+use super::kit::{
+    Avatar, Button, Dialog, Emphasis, MenuItem, Sheet, Slider, Tone, frame_radius, icon,
+};
 use super::text_input::{InputEvent, TextInput};
 use super::widgets::{EMPHASIS, label};
 use crate::engine::{
@@ -18,14 +20,6 @@ use crate::engine::{
 use crate::rights::{Right, Rights};
 use crate::theme::Theme;
 use crate::words::t;
-
-/// The loudness steps a user can be played at, with what each is called.
-const VOLUMES: &[(f32, &str)] = &[
-    (0.0, "Mute here"),
-    (0.5, "Volume 50%"),
-    (1.0, "Volume 100%"),
-    (1.5, "Volume 150%"),
-];
 
 /// What choosing a menu entry does.
 #[derive(Debug, Clone, PartialEq)]
@@ -96,6 +90,8 @@ pub(super) enum Command {
     /// Do something to a registered account, from its row of the Users
     /// page.
     Account(u32, super::admin_pages::Act),
+    /// Nothing: a line of a menu that only says something.
+    Note,
 }
 
 /// The panels the local user's own menu opens.
@@ -300,6 +296,11 @@ pub(super) struct Item {
     pub rule: bool,
     /// What the tests call it, where its name is not that.
     pub selector: Option<SharedString>,
+    /// A muted line that only says something: see [`Item::note`].
+    pub note: bool,
+    /// A bar for a [`Command::Volume`], in place of the entry: see
+    /// [`Item::volume`].
+    pub slider: bool,
 }
 
 impl Item {
@@ -315,6 +316,8 @@ impl Item {
             chevron: false,
             rule: false,
             selector: None,
+            note: false,
+            slider: false,
         }
     }
 
@@ -357,6 +360,33 @@ impl Item {
         self.ticked = ticked;
         self
     }
+
+    /// A line that only says something, muted, and is not chosen.
+    fn note(words: &str) -> Self {
+        let mut item = Self::new(words, Command::Note);
+        item.note = true;
+        item
+    }
+
+    /// How loud `session` is played here, on a bar from nothing to twice
+    /// as loud, as the web UI's menu has it: dragged, not chosen.
+    fn volume(session: Session, volume: f32) -> Self {
+        let mut item =
+            Self::new("Volume", Command::Volume(session, volume)).selector("menu-volume");
+        item.slider = true;
+        item
+    }
+}
+
+/// The clusters of a menu, one after the other, a rule between each and
+/// the one before; a cluster with nothing in it leaves no rule.
+fn grouped(clusters: impl IntoIterator<Item = Vec<Item>>) -> Vec<Item> {
+    let mut items: Vec<Item> = Vec::new();
+    for mut cluster in clusters.into_iter().filter(|cluster| !cluster.is_empty()) {
+        cluster[0].rule = !items.is_empty();
+        items.extend(cluster);
+    }
+    items
 }
 
 /// An open menu.
@@ -493,8 +523,10 @@ impl Shell {
             Some(Conversation::Channel(id)) => self.snapshot.channels.iter().find(|c| c.id == id),
             _ => None,
         };
-        if self.snapshot.own_session != Some(session) {
-            items.extend(purge_item(user, open));
+        if self.snapshot.own_session != Some(session)
+            && let Some(purge) = purge_item(user, open)
+        {
+            items = with_purge(items, purge);
         }
         self.open_menu(at, items, cx);
     }
@@ -515,7 +547,13 @@ pub(super) fn user_items(
 ) -> Vec<Item> {
     let session = user.session;
     if own == Some(session) {
-        let mut items = vec![
+        // As the web UI says it, and what the server knows of them; then
+        // their own card's pieces, which only this menu changes here.
+        let about = vec![
+            Item::note("That’s you."),
+            Item::new("User information", Command::About(Subject::User(session))),
+        ];
+        let profile = vec![
             Item::new("Set comment…", Command::Ask(Question::Comment)),
             Item::new("Change picture…", Command::PickAvatar),
             Item::new("Remove picture", Command::Do(Action::SetAvatar(Vec::new()))),
@@ -523,15 +561,18 @@ pub(super) fn user_items(
             Item::new("Remove banner", Command::Do(Action::SetBanner(Vec::new()))),
         ];
         // Where the server lets people register themselves, and they have not.
-        if user.account.is_none() && over.root.has(Right::SELF_REGISTER) {
-            items.push(Item::new(
+        let account = (user.account.is_none() && over.root.has(Right::SELF_REGISTER)).then(|| {
+            Item::new(
                 "Register on this server",
                 Command::Do(Action::Register { session }),
-            ));
-        }
-        return items;
+            )
+        });
+        return grouped([about, profile, account.into_iter().collect()]);
     }
+    // What is only the local user's business, as the web UI's menu opens:
+    // how loud they are here first.
     let mut items = vec![
+        Item::volume(session, volume),
         Item::new("Message", Command::Open(Conversation::Direct(session))),
         // What the server knows of them; their card is a click on them.
         Item::new("User information", Command::About(Subject::User(session))),
@@ -541,10 +582,6 @@ pub(super) fn user_items(
         )
         .ticked(whispered_to == Some(WhisperTarget::User(session))),
     ];
-    // Where they are, for whoever is somewhere else.
-    if own_channel.is_some_and(|channel| channel != user.channel) {
-        items.push(Item::new("Join their channel", Command::Join(user.channel)));
-    }
     // Somebody with a certificate can be found again on any server.
     if user.hash.is_some() {
         items.push(if friend {
@@ -553,16 +590,14 @@ pub(super) fn user_items(
             Item::new("Add to friends", Command::Friend(session, true))
         });
     }
-    items.extend(VOLUMES.iter().map(|(level, name)| {
-        Item::new(name, Command::Volume(session, *level)).ticked((volume - level).abs() < 0.01)
-    }));
-    items.extend(moderation(user, own_channel, over));
-    items
+    // Where they are, for whoever is somewhere else.
+    if own_channel.is_some_and(|channel| channel != user.channel) {
+        items.push(Item::new("Join their channel", Command::Join(user.channel)));
+    }
+    let [ruling, content, eject] = moderation(user, own_channel, over);
+    grouped([items, ruling, content, eject])
 }
 
-/// What the server lets the local user do to somebody else: nothing it
-/// would refuse is offered. Muting and moving are decided by the channel
-/// they are in, the rest by the root.
 /// What may be done to somebody else, as one list: for the sheet of what
 /// the server knows of them, which offers it as buttons.
 pub(super) fn moderation_items(
@@ -571,11 +606,23 @@ pub(super) fn moderation_items(
     over: Over,
 ) -> Vec<Item> {
     moderation(user, own_channel, over)
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
-fn moderation(user: &User, own_channel: Option<ChannelId>, over: Over) -> Vec<Item> {
+/// What the server lets the local user do to somebody else: nothing it
+/// would refuse is offered. Muting and moving are decided by the channel
+/// they are in, the rest by the root.
+///
+/// In the web UI's three clusters: their voice, their place and their
+/// account; what they put on their card; and putting them out.
+fn moderation(user: &User, own_channel: Option<ChannelId>, over: Over) -> [Vec<Item>; 3] {
     let session = user.session;
     let mut items = Vec::new();
+    if over.there.has(Right::MUTE_DEAFEN) {
+        items.extend(voice_moderation(user));
+    }
     let elsewhere = own_channel.filter(|channel| *channel != user.channel);
     if let Some(channel) = elsewhere.filter(|_| over.there.has(Right::MOVE)) {
         items.push(Item::new(
@@ -588,9 +635,6 @@ fn moderation(user: &User, own_channel: Option<ChannelId>, over: Over) -> Vec<It
             "Move to…",
             Command::MoveTo(super::mover::Moved::User(session)),
         ));
-    }
-    if over.there.has(Right::MUTE_DEAFEN) {
-        items.extend(voice_moderation(user));
     }
     // An account is given, or taken away with everything the server keeps
     // for it: asked about first either way. The first account is the
@@ -609,21 +653,46 @@ fn moderation(user: &User, own_channel: Option<ChannelId>, over: Over) -> Vec<It
         }
         _ => {}
     }
+    let mut content = Vec::new();
     if over.root.has(Right::RESET_CONTENT) {
-        items.push(Item::new(
+        content.push(Item::new(
             "Reset their comment",
             Command::Do(Action::ResetComment { session }),
         ));
-        items.push(Item::new(
+        content.push(Item::new(
             "Remove their picture",
             Command::Do(Action::RemovePicture { session }),
         ));
     }
+    let mut eject = Vec::new();
     if over.root.has(Right::KICK) {
-        items.push(Item::new("Kick…", Command::Ask(Question::KickReason(session))).danger());
+        eject.push(Item::new("Kick…", Command::Ask(Question::KickReason(session))).danger());
     }
     if over.root.has(Right::BAN) {
-        items.push(Item::new("Ban…", Command::Ask(Question::BanReason(session))).danger());
+        eject.push(Item::new("Ban…", Command::Ask(Question::BanReason(session))).danger());
+    }
+    [items, content, eject]
+}
+
+/// Put `purge` at the head of the last cluster of `items`, beside kicking
+/// and banning, where the web UI has deleting somebody's messages; in a
+/// cluster of its own where neither is offered.
+fn with_purge(mut items: Vec<Item>, mut purge: Item) -> Vec<Item> {
+    let ejects = |item: &Item| {
+        matches!(
+            item.command,
+            Command::Ask(Question::KickReason(_) | Question::BanReason(_))
+        )
+    };
+    match items.iter().position(ejects) {
+        Some(at) => {
+            purge.rule = std::mem::take(&mut items[at].rule);
+            items.insert(at, purge);
+        }
+        None => {
+            purge.rule = !items.is_empty();
+            items.push(purge);
+        }
     }
     items
 }
@@ -1170,6 +1239,7 @@ impl Shell {
             }
             Command::Administer => self.administer(cx),
             Command::Account(id, act) => self.act_on_account(id, act, window, cx),
+            Command::Note => {}
             Command::LeaveServer => self.ask_to_leave(window, cx),
             Command::EditServer(key) => {
                 let saved = self
@@ -1533,7 +1603,9 @@ pub(super) fn render_menu(
     } else {
         QUICK + 6.0
     };
-    let height = px(menu.items.len() as f32 * ROW + 16.0 + quick_height);
+    // A rule takes its line and the room around it.
+    let rules = menu.items.iter().filter(|item| item.rule).count();
+    let height = px(menu.items.len() as f32 * ROW + rules as f32 * 13.0 + 16.0 + quick_height);
     // Kept on screen: a menu opened near an edge opens back from it.
     let left = menu.at.x.min(viewport.width - px(WIDTH + 8.0)).max(px(4.0));
     let top = menu
@@ -1555,18 +1627,94 @@ pub(super) fn render_menu(
                 .when(!menu.quick.is_empty(), |list| {
                     list.child(quick_row(menu, theme, cx))
                 })
-                .children(menu.items.iter().enumerate().map(|(index, item)| {
-                    MenuItem::new(("menu-item", index), item.name.clone())
-                        .selector(selector_of(item))
-                        .height(ROW)
-                        .danger(item.danger)
-                        .ticked(item.ticked)
-                        .on_click(cx.listener(move |shell, _, window, cx| {
-                            shell.choose(index, window, cx);
-                        }))
+                .children(menu.items.iter().enumerate().flat_map(|(index, item)| {
+                    let rule = item
+                        .rule
+                        .then(|| div().my(px(6.0)).h(px(1.0)).flex_none().bg(theme.c.line));
+                    let row = if item.note {
+                        note_row(item, ROW, theme).into_any_element()
+                    } else if let (true, Command::Volume(session, volume)) =
+                        (item.slider, &item.command)
+                    {
+                        volume_row(index, *session, *volume, ROW, theme, cx).into_any_element()
+                    } else {
+                        MenuItem::new(("menu-item", index), item.name.clone())
+                            .selector(selector_of(item))
+                            .height(ROW)
+                            .danger(item.danger)
+                            .ticked(item.ticked)
+                            .on_click(cx.listener(move |shell, _, window, cx| {
+                                shell.choose(index, window, cx);
+                            }))
+                            .into_any_element()
+                    };
+                    rule.map(IntoElement::into_any_element)
+                        .into_iter()
+                        .chain([row])
                 })),
         )
         .into_any_element()
+}
+
+/// A line of a menu that only says something, as the web UI's menu says
+/// who is right-clicked when it is the local user.
+fn note_row(item: &Item, height: f32, theme: &Theme) -> impl IntoElement + use<> {
+    div()
+        .debug_selector({
+            let selector = selector_of(item);
+            move || selector.to_string()
+        })
+        .h(px(height))
+        .flex()
+        .items_center()
+        .px(px(10.0))
+        .text_size(px(11.5))
+        .text_color(theme.c.dim)
+        .child(item.name.clone())
+}
+
+/// How loud somebody is played here, on a bar in the menu: dragged, it
+/// sets them as it goes and leaves the menu open, as the web UI's does.
+fn volume_row(
+    index: usize,
+    session: Session,
+    volume: f32,
+    height: f32,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement + use<> {
+    div()
+        .h(px(height))
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .px(px(10.0))
+        .child(icon("volume-2", 14.0, theme.c.muted))
+        .child(
+            Slider::new("menu-volume", volume / 2.0).on_change(cx.listener(
+                move |shell, at: &f32, _, cx| {
+                    let volume = at * 2.0;
+                    // The bar is drawn from the menu's entry: it moves with it.
+                    if let Some(item) = shell
+                        .menu
+                        .as_mut()
+                        .and_then(|menu| menu.items.get_mut(index))
+                    {
+                        item.command = Command::Volume(session, volume);
+                    }
+                    shell.set_volume(session, volume, cx);
+                },
+            )),
+        )
+        .child(
+            div()
+                .w(px(36.0))
+                .flex_none()
+                .text_right()
+                .text_size(px(11.0))
+                .text_color(theme.c.dim)
+                .child(format!("{:.0}%", volume * 100.0)),
+        )
 }
 
 /// What the tests call an entry: `menu-<name>`, unless it says otherwise.
@@ -2014,17 +2162,14 @@ mod tests {
         assert_eq!(
             names(&items),
             [
+                "Volume",
                 "Message",
                 "User information",
                 "Whisper with the whisper key",
-                "Mute here",
-                "Volume 50%",
-                "Volume 100%",
-                "Volume 150%",
-                "Move to…",
                 "Priority speaker",
                 "Mute for everyone",
                 "Deafen for everyone",
+                "Move to…",
                 "Register…",
                 "Reset their comment",
                 "Remove their picture",
@@ -2032,13 +2177,45 @@ mod tests {
                 "Ban…",
             ]
         );
-        let ticked: Vec<_> = items
+        assert!(items[0].slider, "the loudness is a bar");
+        assert_eq!(items[0].command, Command::Volume(3, 1.0));
+        // The web UI's clusters: theirs here, ruling them, their card,
+        // putting them out.
+        let ruled: Vec<_> = items
             .iter()
-            .filter(|item| item.ticked)
+            .filter(|item| item.rule)
             .map(|item| item.name.as_ref())
             .collect();
-        assert_eq!(ticked, ["Volume 100%"], "the loudness in force is ticked");
+        assert_eq!(ruled, ["Priority speaker", "Reset their comment", "Kick…"]);
         assert!(items.iter().filter(|item| item.danger).count() == 2);
+    }
+
+    #[test]
+    fn deleting_their_messages_goes_beside_kicking_and_banning() {
+        let purge = || Item::new("Delete their messages here…", Command::Note).danger();
+        let items = with_purge(
+            user_items(&user(3, 1), Some(1), Some(1), 1.0, None, false, ALL),
+            purge(),
+        );
+        let at = names(&items)
+            .iter()
+            .position(|name| *name == "Kick…")
+            .expect("kick");
+        assert_eq!(items[at - 1].name.as_ref(), "Delete their messages here…");
+        assert!(
+            items[at - 1].rule && !items[at].rule,
+            "the rule moves up to it"
+        );
+        // Where neither is offered, it is a cluster of its own.
+        let none = Over {
+            there: Rights::only(&[]),
+            root: Rights::only(&[]),
+        };
+        let items = with_purge(
+            user_items(&user(3, 1), Some(1), Some(1), 1.0, None, false, none),
+            purge(),
+        );
+        assert!(items.last().is_some_and(|item| item.rule && item.danger));
     }
 
     #[test]
@@ -2052,12 +2229,11 @@ mod tests {
         let items = user_items(&elsewhere, Some(1), Some(1), 0.0, None, false, ALL);
         assert!(names(&items).contains(&"Move to my channel"));
         assert!(names(&items).contains(&"Unmute for everyone"));
-        let ticked: Vec<_> = items
-            .iter()
-            .filter(|item| item.ticked)
-            .map(|item| item.name.as_ref())
-            .collect();
-        assert_eq!(ticked, ["Mute here"]);
+        assert_eq!(
+            items[0].command,
+            Command::Volume(3, 0.0),
+            "the bar stands at silent"
+        );
     }
 
     #[test]
@@ -2071,14 +2247,11 @@ mod tests {
         assert_eq!(
             names(&items),
             [
+                "Volume",
                 "Message",
                 "User information",
                 "Whisper with the whisper key",
                 "Join their channel",
-                "Mute here",
-                "Volume 50%",
-                "Volume 100%",
-                "Volume 150%",
             ]
         );
         // Each right brings what it is for, and only that: moving and
@@ -2202,11 +2375,20 @@ mod tests {
     }
 
     #[test]
-    fn oneself_gets_the_profile_entries_only() {
+    fn oneself_gets_who_they_are_and_the_profile_entries() {
         let items = user_items(&user(1, 1), Some(1), Some(1), 1.0, None, false, ALL);
+        assert!(items[0].note, "said, not chosen");
+        let ruled: Vec<_> = items
+            .iter()
+            .filter(|item| item.rule)
+            .map(|item| item.name.as_ref())
+            .collect();
+        assert_eq!(ruled, ["Set comment…", "Register on this server"]);
         assert_eq!(
             names(&items),
             [
+                "That’s you.",
+                "User information",
                 "Set comment…",
                 "Change picture…",
                 "Remove picture",
