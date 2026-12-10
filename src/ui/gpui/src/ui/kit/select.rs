@@ -30,7 +30,7 @@ struct Open(bool);
 /// ```
 #[derive(IntoElement)]
 pub(crate) struct Select {
-    id: &'static str,
+    id: SharedString,
     choices: Vec<SharedString>,
     /// A small picture before each choice, where the choices have one.
     pictures: Vec<super::Picture>,
@@ -41,9 +41,13 @@ pub(crate) struct Select {
 impl Select {
     /// `id` names it for the tests: the field is `<id>`, each choice in
     /// the open list `<id>-<its place>`.
-    pub(crate) fn new(id: &'static str, choices: Vec<SharedString>, chosen: usize) -> Self {
+    pub(crate) fn new(
+        id: impl Into<SharedString>,
+        choices: Vec<SharedString>,
+        chosen: usize,
+    ) -> Self {
         Self {
-            id,
+            id: id.into(),
             choices,
             pictures: Vec::new(),
             chosen,
@@ -70,10 +74,10 @@ impl Select {
 impl Select {
     /// The open list, under the field, as wide as it.
     fn list(&self, open: &Entity<Open>, width: gpui::Pixels) -> impl IntoElement + use<> {
-        let id = self.id;
+        let id = self.id.clone();
         let rows = self.choices.iter().enumerate().map(|(at, name)| {
             let (open, handler) = (open.clone(), self.on_choose.clone());
-            MenuItem::new((id, at), name.clone())
+            MenuItem::new(ElementId::NamedInteger(id.clone(), at as u64), name.clone())
                 .selector(format!("{id}-{at}"))
                 .when_some(self.pictures.get(at).map(picture), MenuItem::lead)
                 .height(34.0)
@@ -99,7 +103,7 @@ impl Select {
                         });
                     })
                     .child(
-                        Sheet::new(id)
+                        Sheet::new(id.clone())
                             .holds(Hold::Arrows)
                             .scrolls()
                             .mt(px(4.0))
@@ -162,7 +166,7 @@ fn caret(mode: Mode) -> impl IntoElement {
 impl RenderOnce for Select {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = ActiveTheme::get(cx);
-        let id: ElementId = self.id.into();
+        let id: ElementId = self.id.clone().into();
         let open = window.use_keyed_state(
             ElementId::Name(format!("{}-open", self.id).into()),
             cx,
@@ -174,11 +178,11 @@ impl RenderOnce for Select {
             ink: theme.c.accent,
         };
         let says = self.choices.get(self.chosen).cloned().unwrap_or_default();
-        let selector = self.id;
+        let selector = self.id.clone();
         let toggler = open.clone();
         let field = div()
             .id(id.clone())
-            .debug_selector(move || selector.to_owned())
+            .debug_selector(move || selector.to_string())
             .relative()
             .w_full()
             .h(px(36.0))
