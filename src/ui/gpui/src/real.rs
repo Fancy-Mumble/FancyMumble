@@ -111,6 +111,7 @@ mod devices;
 mod groups;
 mod livery;
 mod profile;
+mod server_admin;
 #[cfg(test)]
 mod account_live;
 #[cfg(test)]
@@ -771,6 +772,12 @@ impl Shared {
                 crate::engine::OnboardingNews::Response(response),
             )),
             api::EngineEvent::PluginsChanged => self.tell(EngineEvent::PluginsChanged),
+            api::EngineEvent::PluginAdminList(list) => self.tell(EngineEvent::ServerAdmin(
+                crate::engine::AdminNews::Plugins(list),
+            )),
+            api::EngineEvent::PluginAdminAck(ack) => self.tell(EngineEvent::ServerAdmin(
+                crate::engine::AdminNews::PluginAck(ack),
+            )),
             api::EngineEvent::Typing { channel, session } => {
                 self.tell(EngineEvent::Typing { channel, session });
             }
@@ -1771,6 +1778,14 @@ impl Engine for RealEngine {
 
     fn signal_bridge(&self) -> Option<crate::engine::SignalBridge> {
         Some(mumble_tauri_lib::engine_api::plugins::signal_bridge())
+    }
+
+    fn server_facts(&self) -> crate::engine::ServerFacts {
+        self.shared.engine.server_facts()
+    }
+
+    fn plugin_admin(&self, task: crate::engine::PluginTask) {
+        self.shared.plugin_admin(self.runtime.handle(), task);
     }
 
     fn set_reconnecting(&self, reconnecting: bool) {

@@ -16,6 +16,8 @@ mod onboarding;
 pub(crate) use onboarding::*;
 mod plugins;
 pub(crate) use plugins::*;
+mod server_admin;
+pub(crate) use server_admin::*;
 
 /// A channel's id on its server.
 pub(crate) type ChannelId = u32;
@@ -1263,6 +1265,9 @@ pub(crate) enum EngineEvent {
     /// The server said which plugins it runs: read
     /// [`Engine::server_plugins`] again.
     PluginsChanged,
+    /// What the server said of looking after it: its plugins, and how a
+    /// request about one went.
+    ServerAdmin(AdminNews),
 }
 
 /// An engine, as this view sees one.
@@ -1764,6 +1769,16 @@ pub(crate) trait Engine: Send + Sync + 'static {
     fn signal_bridge(&self) -> Option<SignalBridge> {
         None
     }
+
+    /// What the server on show says of its version and wire, which the
+    /// administration's pages are offered by.
+    fn server_facts(&self) -> ServerFacts {
+        ServerFacts::default()
+    }
+
+    /// Ask something of the server's plugins. The answer arrives as an
+    /// [`EngineEvent::ServerAdmin`]; an engine with no server says nothing.
+    fn plugin_admin(&self, _task: PluginTask) {}
 
     /// Screen sharing: what can be shared, sharing it, watching others',
     /// and drawing on them.

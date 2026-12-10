@@ -27,7 +27,7 @@ mod pchat;
 mod permission_denied;
 mod permission_query;
 mod ping;
-pub(super) mod plugin_admin;
+pub(crate) mod plugin_admin;
 mod plugin_data;
 pub(super) mod plugin_message;
 pub(super) mod poll;

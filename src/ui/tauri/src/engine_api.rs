@@ -24,6 +24,7 @@ pub mod livery;
 pub mod media;
 pub mod onboarding;
 pub mod plugins;
+pub mod server_admin;
 pub mod voice;
 pub mod whisper;
 pub mod audio;
@@ -327,6 +328,11 @@ pub enum EngineEvent {
     /// The server said which plugins it runs: read
     /// [`EngineHandle::server_plugins`] again.
     PluginsChanged,
+    /// The server's plugins as its administrator sees them: in answer to
+    /// [`EngineHandle::request_server_plugins`], and after each change.
+    PluginAdminList(server_admin::AdminPlugins),
+    /// How a request about one of the server's plugins went.
+    PluginAdminAck(server_admin::PluginAck),
 }
 
 /// What a server says of itself once connected.
@@ -1484,6 +1490,8 @@ impl EngineEvent {
             CoreEvent::OnboardingConfig(config) => Self::OnboardingConfig(config),
             CoreEvent::OnboardingResponse(response) => Self::OnboardingResponse(response),
             CoreEvent::PluginRegistry(_) => Self::PluginsChanged,
+            CoreEvent::PluginAdminList(list) => Self::PluginAdminList(list.into()),
+            CoreEvent::PluginAdminAck(ack) => Self::PluginAdminAck(ack.into()),
             _ => return None,
         })
     }

@@ -11,6 +11,7 @@ mod file_wire;
 mod link_cards;
 mod profiles;
 mod register;
+mod server_admin;
 mod shares;
 mod voice;
 mod uploads;
@@ -59,6 +60,8 @@ pub(crate) struct DemoEngine {
     /// People on other servers, for a test: the session they are on, theirs
     /// there, and their certificate's hash; and the session last turned to.
     elsewhere: Mutex<Elsewhere>,
+    /// The plugins the server holds, as its administrator sees them.
+    admin: Mutex<server_admin::Desk>,
     /// Files sent to go up, where a test moves them along by hand.
     #[cfg(test)]
     uploads: Mutex<uploads::Uploads>,
@@ -336,6 +339,7 @@ impl DemoEngine {
             account: Mutex::new(account::Desk::seeded("Alex")),
             questions: Mutex::new(onboarding::Questions::seeded()),
             elsewhere: Mutex::new(Elsewhere::default()),
+            admin: Mutex::new(server_admin::Desk::seeded()),
             #[cfg(test)]
             uploads: Mutex::default(),
         }
@@ -667,6 +671,16 @@ impl DemoEngine {
             key: key.to_owned().into(),
             livery,
         });
+    }
+
+    /// What the server holds of looking after it, to read or change.
+    pub(crate) fn admin_desk<R>(&self, change: impl FnOnce(&mut server_admin::Desk) -> R) -> R {
+        change(
+            &mut self
+                .admin
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
     }
 
     fn tell(&self, event: EngineEvent) {
@@ -1606,6 +1620,19 @@ impl Engine for DemoEngine {
 
     fn submit_onboarding(&self, response: crate::engine::OnboardingResponse) {
         self.questions().response = Some(response);
+    }
+
+    fn server_facts(&self) -> crate::engine::ServerFacts {
+        if !self.onboarding_offered() {
+            return crate::engine::ServerFacts::default();
+        }
+        self.admin_desk(|desk| desk.facts)
+    }
+
+    fn plugin_admin(&self, task: crate::engine::PluginTask) {
+        if let Some(news) = self.admin_desk(|desk| desk.answer(task)) {
+            self.tell(EngineEvent::ServerAdmin(news));
+        }
     }
 
     fn server_plugins(&self) -> Vec<crate::engine::ServerPlugin> {
