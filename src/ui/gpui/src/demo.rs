@@ -11,7 +11,10 @@ mod file_wire;
 mod link_cards;
 mod profiles;
 mod register;
+mod audit_log;
+mod file_store;
 mod server_admin;
+mod server_upkeep;
 mod shares;
 mod voice;
 mod uploads;
@@ -62,6 +65,8 @@ pub(crate) struct DemoEngine {
     /// People on other servers, for a test: the session they are on, theirs
     /// there, and their certificate's hash; and the session last turned to.
     elsewhere: Mutex<Elsewhere>,
+    /// The plugins the server holds, as its administrator sees them.
+    admin: Mutex<server_upkeep::Desk>,
     /// Files sent to go up, where a test moves them along by hand.
     #[cfg(test)]
     uploads: Mutex<uploads::Uploads>,
@@ -340,6 +345,7 @@ impl DemoEngine {
             questions: Mutex::new(onboarding::Questions::seeded()),
             server_admin: Mutex::new(server_admin::ServerAdmin::seeded()),
             elsewhere: Mutex::new(Elsewhere::default()),
+            admin: Mutex::new(server_upkeep::Desk::seeded()),
             #[cfg(test)]
             uploads: Mutex::default(),
         }
@@ -679,6 +685,16 @@ impl DemoEngine {
             key: key.to_owned().into(),
             livery,
         });
+    }
+
+    /// What the server holds of looking after it, to read or change.
+    pub(crate) fn admin_desk<R>(&self, change: impl FnOnce(&mut server_upkeep::Desk) -> R) -> R {
+        change(
+            &mut self
+                .admin
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
     }
 
     fn tell(&self, event: EngineEvent) {
@@ -1781,6 +1797,47 @@ impl Engine for DemoEngine {
         self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Invites(
             news,
         )));
+    }
+
+    fn server_facts(&self) -> crate::engine::ServerFacts {
+        if !self.onboarding_offered() {
+            return crate::engine::ServerFacts::default();
+        }
+        self.admin_desk(|desk| desk.facts)
+    }
+
+    fn plugin_admin(&self, task: crate::engine::PluginTask) {
+        if let Some(news) = self.admin_desk(|desk| desk.answer(task)) {
+            self.tell(EngineEvent::ServerAdmin(news));
+        }
+    }
+
+    fn file_store(&self) -> Option<crate::engine::FileStore> {
+        if !self.onboarding_offered() {
+            return None;
+        }
+        self.admin_desk(|desk| desk.store.kind)
+    }
+
+    fn file_admin(&self, task: crate::engine::FileTask) {
+        if let Some(news) = self.admin_desk(|desk| desk.store.answer(task)) {
+            self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Files(news)));
+        }
+    }
+
+    fn audit_query(&self, query: crate::engine::AuditQuery) {
+        if let Some(page) = self.admin_desk(|desk| desk.audit.answer(query)) {
+            self.tell(EngineEvent::ServerAdmin(
+                crate::engine::AdminNews::AuditPage(page),
+            ));
+        }
+    }
+
+    fn audit_facts(&self) -> Option<crate::engine::AuditFacts> {
+        if !self.onboarding_offered() {
+            return None;
+        }
+        Some(self.admin_desk(|desk| desk.audit.facts))
     }
 
     fn server_plugins(&self) -> Vec<crate::engine::ServerPlugin> {

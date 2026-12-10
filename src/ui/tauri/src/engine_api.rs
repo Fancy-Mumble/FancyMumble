@@ -27,6 +27,9 @@ pub mod media;
 pub mod onboarding;
 pub mod plugins;
 pub mod server_settings;
+pub mod server_admin;
+pub mod file_admin;
+pub mod audit;
 pub mod voice;
 pub mod whisper;
 pub mod audio;
@@ -335,6 +338,17 @@ pub enum EngineEvent {
     ServerSettings,
     /// The server answered a request about invites.
     Invites(invites::InvitesAnswer),
+    /// The server's plugins as its administrator sees them: in answer to
+    /// [`EngineHandle::request_server_plugins`], and after each change.
+    PluginAdminList(server_admin::AdminPlugins),
+    /// How a request about one of the server's plugins went.
+    PluginAdminAck(server_admin::PluginAck),
+    /// A page of the audit log, in answer to [`EngineHandle::query_audit`].
+    AuditPage(audit::AuditPage),
+    /// A new entry of the audit log, for a live tail.
+    AuditEntry(audit::AuditEntry),
+    /// What the server says of its audit log changed.
+    AuditConfig(audit::AuditFacts),
 }
 
 /// What a server says of itself once connected.
@@ -1494,6 +1508,11 @@ impl EngineEvent {
             CoreEvent::PluginRegistry(_) => Self::PluginsChanged,
             CoreEvent::ServerSettings(_) => Self::ServerSettings,
             CoreEvent::Invites(payload) => Self::Invites(invites::InvitesAnswer::of(payload)?),
+            CoreEvent::PluginAdminList(list) => Self::PluginAdminList(list.into()),
+            CoreEvent::PluginAdminAck(ack) => Self::PluginAdminAck(ack.into()),
+            CoreEvent::AuditResponse(page) => Self::AuditPage(page.into()),
+            CoreEvent::AuditEvent(entry) => Self::AuditEntry(entry.into()),
+            CoreEvent::AuditConfig(config) => Self::AuditConfig((&config).into()),
             _ => return None,
         })
     }
@@ -1778,11 +1797,17 @@ pub struct ConnectTarget {
 struct Embedder {
     on_event: Box<dyn Fn(EngineEvent) + Send + Sync>,
     dirs: EngineDirs,
+    /// The file store's answers its administrator's requests wait on.
+    file_waits: Arc<file_admin::FileWaits>,
 }
 
 impl EventSink for Embedder {
     fn emit(&self, event: Event) {
-        if let Some(event) = EngineEvent::from_event(event) {
+        let Event { server, kind } = event;
+        let Some(kind) = self.file_waits.claim(kind) else {
+            return;
+        };
+        if let Some(event) = EngineEvent::from_event(Event { server, kind }) {
             (self.on_event)(event);
         }
     }
@@ -1848,6 +1873,7 @@ impl AppDirs for Embedder {
 pub struct EngineHandle {
     state: AppState,
     data_dir: PathBuf,
+    file_waits: Arc<file_admin::FileWaits>,
 }
 
 impl std::fmt::Debug for EngineHandle {
@@ -1873,9 +1899,11 @@ impl EngineHandle {
         let _ = rustls::crypto::ring::default_provider().install_default();
         crate::state::runtime::adopt(runtime);
         let data_dir = dirs.data.clone();
+        let file_waits = Arc::new(file_admin::FileWaits::default());
         let embedder = Arc::new(Embedder {
             on_event: Box::new(on_event),
             dirs,
+            file_waits: Arc::clone(&file_waits),
         });
         let state = AppState::new();
         state.set_host(Host::new(HostParts {
@@ -1885,7 +1913,11 @@ impl EngineHandle {
             background: Arc::new(NoBackgroundService),
             signals: Arc::new(NoSignalInterceptor),
         }));
-        Self { state, data_dir }
+        Self {
+            state,
+            data_dir,
+            file_waits,
+        }
     }
 
     /// Connect to a server. Returns once the attempt is under way; how it

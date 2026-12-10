@@ -112,6 +112,7 @@ mod groups;
 mod livery;
 mod profile;
 mod server_admin;
+mod server_upkeep;
 #[cfg(test)]
 mod account_live;
 #[cfg(test)]
@@ -684,6 +685,9 @@ impl Shared {
     /// The rest of [`Self::forward`]: what the server answers when asked,
     /// and what happens around messages.
     fn forward_answer(&self, event: api::EngineEvent) {
+        let Some(event) = self.forward_admin(event) else {
+            return;
+        };
         match event {
             api::EngineEvent::Whispering(whispering) => {
                 self.tell(EngineEvent::Whispering(whispering));
@@ -777,15 +781,39 @@ impl Shared {
                 crate::engine::OnboardingNews::Response(response),
             )),
             api::EngineEvent::PluginsChanged => self.tell(EngineEvent::PluginsChanged),
-            api::EngineEvent::Invites(answer) => self.forward_invites(answer),
-            api::EngineEvent::ServerSettings => {
-                self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Settings));
-            }
             api::EngineEvent::Typing { channel, session } => {
                 self.tell(EngineEvent::Typing { channel, session });
             }
             other => self.forward_marks(other),
         }
+    }
+
+    /// Pass what the server said to the pages of its administration on
+    /// to them; anything else is handed back.
+    fn forward_admin(&self, event: api::EngineEvent) -> Option<api::EngineEvent> {
+        match event {
+            api::EngineEvent::Invites(answer) => self.forward_invites(answer),
+            api::EngineEvent::ServerSettings => {
+                self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Settings));
+            }
+            api::EngineEvent::PluginAdminList(list) => self.tell(EngineEvent::ServerAdmin(
+                crate::engine::AdminNews::Plugins(list),
+            )),
+            api::EngineEvent::PluginAdminAck(ack) => self.tell(EngineEvent::ServerAdmin(
+                crate::engine::AdminNews::PluginAck(ack),
+            )),
+            api::EngineEvent::AuditPage(page) => self.tell(EngineEvent::ServerAdmin(
+                crate::engine::AdminNews::AuditPage(page),
+            )),
+            api::EngineEvent::AuditEntry(entry) => self.tell(EngineEvent::ServerAdmin(
+                crate::engine::AdminNews::AuditEntry(entry),
+            )),
+            api::EngineEvent::AuditConfig(facts) => self.tell(EngineEvent::ServerAdmin(
+                crate::engine::AdminNews::AuditFacts(facts),
+            )),
+            other => return Some(other),
+        }
+        None
     }
 
     /// The rest of [`Self::forward_answer`]: what is put on messages,
@@ -1855,6 +1883,30 @@ impl Engine for RealEngine {
 
     fn signal_bridge(&self) -> Option<crate::engine::SignalBridge> {
         Some(mumble_tauri_lib::engine_api::plugins::signal_bridge())
+    }
+
+    fn server_facts(&self) -> crate::engine::ServerFacts {
+        self.shared.engine.server_facts()
+    }
+
+    fn plugin_admin(&self, task: crate::engine::PluginTask) {
+        self.shared.plugin_admin(self.runtime.handle(), task);
+    }
+
+    fn file_store(&self) -> Option<crate::engine::FileStore> {
+        self.shared.engine.file_store()
+    }
+
+    fn file_admin(&self, task: crate::engine::FileTask) {
+        self.shared.file_admin(self.runtime.handle(), task);
+    }
+
+    fn audit_query(&self, query: crate::engine::AuditQuery) {
+        self.shared.audit_query(self.runtime.handle(), query);
+    }
+
+    fn audit_facts(&self) -> Option<crate::engine::AuditFacts> {
+        self.shared.engine.audit_facts()
     }
 
     fn set_reconnecting(&self, reconnecting: bool) {

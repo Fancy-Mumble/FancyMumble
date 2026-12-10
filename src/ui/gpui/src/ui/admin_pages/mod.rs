@@ -13,6 +13,8 @@ mod acl_model;
 mod acl_page;
 mod acl_rules;
 mod acl_view;
+mod audit;
+mod audit_view;
 mod bans;
 mod bans_view;
 mod countries;
@@ -22,6 +24,13 @@ mod invites;
 mod invites_view;
 mod livery;
 mod livery_view;
+mod files;
+mod files_view;
+mod market;
+mod market_detail_view;
+mod market_view;
+mod plugins;
+mod plugins_view;
 mod role_display;
 mod role_grants;
 mod role_members;
@@ -30,6 +39,7 @@ mod roles_page;
 mod roles_view;
 mod server_settings;
 mod server_settings_view;
+mod server_parts;
 mod users;
 mod users_view;
 
@@ -51,6 +61,14 @@ pub(super) use invites::DEADLINE as INVITES_DEADLINE;
 pub(super) use livery::Slot as LiverySlot;
 #[cfg(test)]
 pub(super) use server_settings::ANSWER as SETTINGS_ANSWER;
+#[cfg(test)]
+pub(super) use files::{Got as FilesGot, HEALTH_EVERY as FILES_HEALTH_EVERY};
+#[cfg(test)]
+pub(super) use market::{
+    SEARCH_SETTLES as MARKET_SEARCH_SETTLES, incompatible_words as market_incompatible_words,
+};
+#[cfg(test)]
+pub(super) use plugins::LOAD_TIMEOUT as PLUGINS_LOAD_TIMEOUT;
 pub(super) use users::Act;
 
 /// The channel a server keeps its roles in, as groups.
@@ -63,22 +81,30 @@ pub(super) enum AdminPage {
     Roles,
     Bans,
     Acl,
-    ServerSettings,
-    Invites,
-    Livery,
     Emotes,
+    ServerPlugins,
+    Marketplace,
+    FileServer,
+    ServerSettings,
+    Livery,
+    AuditLog,
+    Invites,
 }
 
 impl AdminPage {
-    pub(super) const ALL: [Self; 8] = [
+    pub(super) const ALL: [Self; 12] = [
         Self::Users,
         Self::Roles,
         Self::Bans,
         Self::Acl,
-        Self::ServerSettings,
-        Self::Invites,
-        Self::Livery,
         Self::Emotes,
+        Self::ServerPlugins,
+        Self::Marketplace,
+        Self::FileServer,
+        Self::ServerSettings,
+        Self::Livery,
+        Self::AuditLog,
+        Self::Invites,
     ];
 
     /// What the web UI calls it (`AdminPageId`); its entry in the column
@@ -93,6 +119,10 @@ impl AdminPage {
             Self::Invites => "invites",
             Self::Livery => "livery",
             Self::Emotes => "emotes",
+            Self::ServerPlugins => "serverPlugins",
+            Self::Marketplace => "marketplace",
+            Self::FileServer => "fileServer",
+            Self::AuditLog => "auditLog",
         }
     }
 
@@ -112,6 +142,10 @@ impl AdminPage {
             Self::Invites => t!("Invites"),
             Self::Livery => t!("Livery"),
             Self::Emotes => t!("Emotes"),
+            Self::ServerPlugins => t!("Server Plugins"),
+            Self::Marketplace => t!("Marketplace"),
+            Self::FileServer => t!("File server"),
+            Self::AuditLog => t!("Audit log"),
         }
     }
 
@@ -147,6 +181,13 @@ impl AdminPage {
             // Only a server that keeps emotes of its own has them to
             // manage, and only who may manage them at the root.
             Self::Emotes => shell.engine.custom_emotes() && root.has(Right::MANAGE_EMOTES),
+            // Server-admin rights are Write at the root, the gate the
+            // server puts before every one of these.
+            Self::ServerPlugins | Self::Marketplace => root.has(Right::WRITE),
+            // And a file store to look after.
+            Self::FileServer => shell.engine.file_store().is_some() && root.has(Right::WRITE),
+            // And a server that keeps one.
+            Self::AuditLog => shell.audit_log_supported() && root.has(Right::WRITE),
         }
     }
 }
@@ -162,6 +203,10 @@ pub(super) struct Open {
     invites: Option<invites::InvitesPage>,
     livery: Option<livery::LiveryPage>,
     emotes: Option<emotes::EmotesPage>,
+    plugins: Option<plugins::Plugins>,
+    market: Option<market::Market>,
+    files: Option<files::FileServer>,
+    audit: Option<audit::Audit>,
 }
 
 impl Shell {
@@ -184,6 +229,10 @@ impl Shell {
             invites: None,
             livery: None,
             emotes: None,
+            plugins: None,
+            market: None,
+            files: None,
+            audit: None,
         });
         match page {
             AdminPage::Users => self.open_users(cx),
@@ -194,6 +243,10 @@ impl Shell {
             AdminPage::Invites => self.open_invites(cx),
             AdminPage::Livery => self.open_livery(cx),
             AdminPage::Emotes => self.open_emotes(cx),
+            AdminPage::ServerPlugins => self.open_server_plugins(cx),
+            AdminPage::Marketplace => self.open_market(cx),
+            AdminPage::FileServer => self.open_files(cx),
+            AdminPage::AuditLog => self.open_audit(cx),
         }
         cx.notify();
     }
@@ -242,7 +295,11 @@ impl Shell {
             || open
                 .emotes
                 .as_mut()
-                .is_some_and(emotes::EmotesPage::dismiss);
+                .is_some_and(emotes::EmotesPage::dismiss)
+            || open.plugins.as_mut().is_some_and(plugins::Plugins::dismiss)
+            || open.market.as_mut().is_some_and(market::Market::dismiss)
+            || open.files.as_mut().is_some_and(files::FileServer::dismiss)
+            || open.audit.as_mut().is_some_and(audit::Audit::dismiss);
         if dismissed {
             cx.notify();
         }
@@ -262,18 +319,6 @@ impl Shell {
         self.refilter_users(&theme, cx);
     }
 
-    /// The server said something to the pages of its administration: for
-    /// the page it is about, if that is open.
-    pub(super) fn admin_news(&mut self, news: &AdminNews, cx: &mut Context<Self>) {
-        match news {
-            AdminNews::Settings => self.server_settings_news(None, cx),
-            AdminNews::SettingsRefused(reason) => self.server_settings_news(Some(reason), cx),
-            AdminNews::Invites(news) => self.invites_news(news, cx),
-            AdminNews::LiveryRefused(reason) => self.livery_refused(reason, cx),
-            AdminNews::Emotes(news) => self.emotes_news(news, cx),
-        }
-    }
-
     /// The server sent its bans: for the page that lists them, if it is
     /// open.
     pub(super) fn admin_bans(&mut self, bans: Vec<Ban>, cx: &mut Context<Self>) {
@@ -281,6 +326,39 @@ impl Shell {
             page.take(bans);
             cx.notify();
         }
+    }
+
+    /// The server said something to the pages of its administration: for
+    /// the page it is about, if that is open.
+    pub(super) fn admin_news(&mut self, news: AdminNews, cx: &mut Context<Self>) {
+        match news {
+            AdminNews::Settings => return self.server_settings_news(None, cx),
+            AdminNews::SettingsRefused(reason) => {
+                return self.server_settings_news(Some(&reason), cx);
+            }
+            AdminNews::Invites(news) => return self.invites_news(&news, cx),
+            AdminNews::LiveryRefused(reason) => return self.livery_refused(&reason, cx),
+            AdminNews::Emotes(news) => return self.emotes_news(&news, cx),
+            AdminNews::Plugins(list) => {
+                self.market_took_installed(&list, cx);
+                if let Some(page) = self.plugins_page_mut() {
+                    page.take(list);
+                }
+            }
+            AdminNews::PluginAck(ack) => {
+                if self.market_acked(&ack) {
+                    return cx.notify();
+                }
+                if self.plugins_page_mut().is_some_and(|page| page.acked(&ack)) {
+                    self.refresh_plugins(cx);
+                }
+            }
+            AdminNews::Files(news) => self.files_news(news, cx),
+            AdminNews::AuditPage(page) => self.audit_took_page(page),
+            AdminNews::AuditEntry(entry) => self.audit_took_entry(entry),
+            AdminNews::AuditFacts(facts) => self.audit_took_facts(facts),
+        }
+        cx.notify();
     }
 
     /// The server sent a channel's rules: the root's are its roles.
@@ -319,6 +397,21 @@ pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> O
         AdminPage::Invites => invites_view::render(open.invites.as_ref()?, cx),
         AdminPage::Livery => livery_view::render(shell, open.livery.as_ref()?, theme, cx),
         AdminPage::Emotes => emotes_view::render(open.emotes.as_ref()?, theme, cx),
+        AdminPage::ServerPlugins => plugins_view::render(
+            open.plugins.as_ref()?,
+            shell.plugin_admin_supported(),
+            theme,
+            cx,
+        ),
+        AdminPage::Marketplace => market_view::render(
+            open.market.as_ref()?,
+            shell.plugin_admin_supported(),
+            shell.panels.settings.user_mode.developer(),
+            theme,
+            cx,
+        ),
+        AdminPage::FileServer => files_view::render(open.files.as_ref()?, shell, theme, cx),
+        AdminPage::AuditLog => audit_view::render(open.audit.as_ref()?, shell, theme, cx),
     };
     Some(
         div()
@@ -343,6 +436,12 @@ pub(super) fn overlay(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> 
     let open = shell.panels.admin_page.as_ref()?;
     if let Some(emotes) = open.emotes.as_ref() {
         return emotes_view::dialogs(emotes, cx);
+    }
+    if let Some(plugins) = open.plugins.as_ref() {
+        return plugins_view::dialog(plugins, cx);
+    }
+    if let Some(files) = open.files.as_ref() {
+        return files_view::dialog(files, theme, cx);
     }
     users_view::dialogs(shell, open.users.as_ref()?, theme, cx)
 }

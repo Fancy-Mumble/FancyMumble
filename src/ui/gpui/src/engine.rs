@@ -18,6 +18,8 @@ mod plugins;
 pub(crate) use plugins::*;
 mod server_admin;
 pub(crate) use server_admin::*;
+mod server_upkeep;
+pub(crate) use server_upkeep::*;
 
 /// A channel's id on its server.
 pub(crate) type ChannelId = u32;
@@ -1827,6 +1829,34 @@ pub(crate) trait Engine: Send + Sync + 'static {
     /// Where the Signal bridge stands; `None` where nothing could say.
     /// Looks on the disk: ask when it is about to be shown, not each frame.
     fn signal_bridge(&self) -> Option<SignalBridge> {
+        None
+    }
+
+    /// What the server on show says of its version and wire, which the
+    /// administration's pages are offered by.
+    fn server_facts(&self) -> ServerFacts {
+        ServerFacts::default()
+    }
+
+    /// Ask something of the server's plugins. The answer arrives as an
+    /// [`EngineEvent::ServerAdmin`]; an engine with no server says nothing.
+    fn plugin_admin(&self, _task: PluginTask) {}
+
+    /// Which file store the server runs, if any: what its file server page
+    /// is offered by.
+    fn file_store(&self) -> Option<FileStore> {
+        None
+    }
+
+    /// Ask `task` of the server's file store; answered as
+    /// [`EngineEvent::ServerAdmin`].
+    fn file_admin(&self, _task: FileTask) {}
+
+    /// Ask the server's audit log; answered as [`EngineEvent::ServerAdmin`].
+    fn audit_query(&self, _query: AuditQuery) {}
+
+    /// What the server last said of its audit log, if anything.
+    fn audit_facts(&self) -> Option<AuditFacts> {
         None
     }
 

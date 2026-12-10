@@ -1,6 +1,7 @@
 //! What the server's operator changes from the pages of the administration
 //! that are not lists of people: its settings and its invites, as this
-//! view hears of them, the changes to its livery, and its emotes.
+//! view hears of them, the changes to its livery, and its emotes; and what
+//! the server said to all of them (`AdminNews`).
 
 use gpui::SharedString;
 
@@ -24,6 +25,18 @@ pub(crate) enum AdminNews {
     LiveryRefused(SharedString),
     /// What came of a request about the server's emotes.
     Emotes(EmotesNews),
+    /// Its plugins, as listed.
+    Plugins(super::AdminPlugins),
+    /// How a request about a plugin went.
+    PluginAck(super::PluginAck),
+    /// What its file store answered.
+    Files(super::FileNews),
+    /// A page of its audit log, in answer to a query.
+    AuditPage(super::AuditPage),
+    /// A new entry of its audit log, for a live tail.
+    AuditEntry(super::AuditEntry),
+    /// What it says of its audit log changed.
+    AuditFacts(super::AuditFacts),
 }
 
 pub(crate) use mumble_tauri_lib::engine_api::emotes::NewEmote;

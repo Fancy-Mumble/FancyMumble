@@ -96,6 +96,14 @@ mod tests_admin_livery;
 #[cfg(test)]
 mod tests_admin_settings;
 #[cfg(test)]
+mod tests_admin_market;
+#[cfg(test)]
+mod tests_admin_audit;
+#[cfg(test)]
+mod tests_admin_files;
+#[cfg(test)]
+mod tests_admin_server;
+#[cfg(test)]
 mod tests_settings;
 #[cfg(test)]
 mod tests_themes;
@@ -1073,7 +1081,7 @@ impl Shell {
             EngineEvent::Account(news) => self.account_news(news, cx),
             EngineEvent::Onboarding(news) => self.onboarding_news(news, cx),
             EngineEvent::PluginsChanged => self.read_plugins(),
-            EngineEvent::ServerAdmin(news) => self.admin_news(&news, cx),
+            EngineEvent::ServerAdmin(news) => self.admin_news(news, cx),
             EngineEvent::UserTalking { session, talking } => self.user_talking(session, talking),
             EngineEvent::NewMessage { conversation } => self.new_message(conversation, cx),
         }

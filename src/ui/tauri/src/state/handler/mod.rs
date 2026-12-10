@@ -6,14 +6,14 @@
 
 mod account;
 mod acl;
-pub(super) mod audit;
+pub(crate) mod audit;
 mod ban_list;
 mod channel_remove;
 mod channel_state;
 mod codec_version;
 pub(super) mod custom_reactions_config;
 pub(super) mod draw_stroke;
-pub(super) mod files;
+pub(crate) mod files;
 pub(super) mod forum;
 pub(crate) mod gifs;
 pub(super) mod invites;
@@ -27,7 +27,7 @@ mod pchat;
 mod permission_denied;
 mod permission_query;
 mod ping;
-pub(super) mod plugin_admin;
+pub(crate) mod plugin_admin;
 mod plugin_data;
 pub(super) mod plugin_message;
 pub(super) mod poll;

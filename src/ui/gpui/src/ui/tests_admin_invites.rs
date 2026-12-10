@@ -9,7 +9,9 @@ use super::tests::{click, shell};
 use crate::demo::DemoEngine;
 use crate::rights::{Right, Rights};
 
-/// The settings, on the Invites page, as a click on its entry opens them.
+/// The settings, on the Invites page. Its entry is the column's last, below
+/// the foot of the test's window, so the page is opened as the entry opens
+/// it rather than by a click.
 fn invites_page(
     cx: &mut TestAppContext,
 ) -> (
@@ -19,7 +21,9 @@ fn invites_page(
 ) {
     let (shell, engine, cx) = shell(cx);
     cx.simulate_keystrokes("ctrl-,");
-    click(cx, "admin-invites");
+    assert!(cx.debug_bounds("admin-invites").is_some(), "the entry is listed");
+    shell.update(cx, |shell, cx| shell.open_admin_page(AdminPage::Invites, cx));
+    cx.run_until_parked();
     (shell, engine, cx)
 }
 
@@ -65,7 +69,8 @@ fn a_server_with_invites_off_says_where_to_switch_them_on(cx: &mut TestAppContex
     let (shell, engine, cx) = shell(cx);
     engine.server_admin().invites_off = true;
     cx.simulate_keystrokes("ctrl-,");
-    click(cx, "admin-invites");
+    shell.update(cx, |shell, cx| shell.open_admin_page(AdminPage::Invites, cx));
+    cx.run_until_parked();
     shell.read_with(cx, |shell, _| {
         let notice = shell.invites_page().expect("the page").notice.clone();
         assert!(

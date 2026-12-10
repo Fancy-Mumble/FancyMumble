@@ -107,6 +107,10 @@ i_overlay = "=9.1.0"
 # Twelve characters nobody has to think up for a link's password, from the
 # system's own randomness. The release GPUI's `rand` already builds.
 getrandom = "=0.3.4"
+# Pinning the manifest of a plugin the server is to install from the
+# marketplace: its SHA-256, as read here. The release the engine already
+# builds.
+sha2 = "=0.10.9"
 # Screen sharing (`src/share/`): the web client's own capture, encoder and
 # WebRTC peers, used as they are. Nothing of it runs until a share is
 # started or watched.
