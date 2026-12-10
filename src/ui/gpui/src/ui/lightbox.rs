@@ -251,6 +251,14 @@ fn stage(
         Some((fitted, room)) => {
             let view = view.kept_in(fitted, room);
             let (across, down) = view.offset();
+            // Drawn at its own size as it fits; zoomed into, the large copy
+            // goes over it once read. Each layer only until the one over it
+            // is read: where a picture lets through what is behind it, the
+            // coarser one would show.
+            let fit = Fit::fitted(fitted);
+            let enlarged = view.enlarged();
+            let large_read = enlarged && crate::pictures::is_read(picture, Fit::Large, cx);
+            let fit_read = crate::pictures::is_read(picture, fit, cx);
             stage.child(
                 div()
                     .id("lightbox-picture")
@@ -276,14 +284,16 @@ fn stage(
                         let clicked = view.released();
                         shell.look(|_| if clicked { view.clicked() } else { view }, cx);
                     }))
-                    // What the conversation already shows of it, at once,
-                    // until as much of it as is worth looking at closely
-                    // has been read. Not under that: where a picture lets
-                    // through what is behind it, the coarser one would show.
-                    .when(!crate::pictures::is_read(picture, Fit::Large, cx), |held| {
+                    // What the conversation already shows of it, at once.
+                    .when(!fit_read && !large_read, |held| {
                         held.child(drawn(Fit::Tile).absolute().size_full())
                     })
-                    .child(drawn(Fit::Large).absolute().size_full())
+                    .when(!large_read, |held| {
+                        held.child(drawn(fit).absolute().size_full())
+                    })
+                    .when(enlarged, |held| {
+                        held.child(drawn(Fit::Large).absolute().size_full())
+                    })
                     // The whole picture is on its way.
                     .when(waiting, |held| held.child(fetching_mark())),
             )

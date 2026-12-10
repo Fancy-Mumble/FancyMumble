@@ -35,8 +35,15 @@ pub(crate) enum Fit {
     /// A picture in a page a server wrote, larger than a tile: as wide as
     /// the page's column, kept no finer than that.
     Page,
-    /// The one picture opened large.
+    /// The one picture opened large, read as finely as it is worth zooming
+    /// into.
     Large,
+    /// The one picture opened large, read at the size of the box it fits in:
+    /// this many window pixels wide and tall, rounded up to
+    /// [`FITTED_STEP`]. The graphics card shrinks a picture without
+    /// averaging what it skips, so the large copy drawn smaller than it is
+    /// comes out jagged; this one is drawn at its own size.
+    Fitted(u16, u16),
     /// The banner across the head of a server's page: as wide as a window
     /// and a fifth as tall, cut around this point of it, in percent across
     /// and down.
@@ -51,6 +58,7 @@ impl Fit {
     /// How large a picture is kept for this room, on a screen that draws
     /// `scale` pixels to each of its own.
     fn most(self, scale: f32) -> Most {
+        let exact = scale.max(1.0);
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
@@ -128,9 +136,53 @@ impl Fit {
                 blur: 0,
                 focus: MIDDLE,
             },
+            // The screen's own scale, not rounded up: a copy larger than
+            // the box is drawn smaller, which is what this is to avoid.
+            Self::Fitted(wide, tall) => {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "a box inside a window, in pixels"
+                )]
+                let on_screen = |side: u16| (f32::from(side) * exact).ceil() as u32;
+                Most {
+                    fits: (on_screen(wide), on_screen(tall)),
+                    pixels: 8 << 20,
+                    shape: None,
+                    blur: 0,
+                    focus: MIDDLE,
+                }
+            }
         }
     }
+
+    /// The copy of the picture opened large that fits a box `size` window
+    /// pixels large.
+    pub(crate) fn fitted(size: (f32, f32)) -> Self {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a box inside a window, in pixels"
+        )]
+        let step = |side: f32| {
+            let steps = (side.max(1.0) / FITTED_STEP).ceil() as u32;
+            u16::try_from(steps * FITTED_STEP as u32).unwrap_or(u16::MAX)
+        };
+        Self::Fitted(step(size.0), step(size.1))
+    }
+
+    /// Whether this is a copy of the picture opened large: kept for as long
+    /// as the lightbox shows it, and let go of when it closes.
+    fn is_large(self) -> bool {
+        matches!(self, Self::Large | Self::Fitted(..))
+    }
 }
+
+/// What the box a fitted copy is read for is rounded up to, in window
+/// pixels: a window resized by a pixel does not read the picture again, and
+/// a copy at most this much larger than its box is shrunk too little to
+/// show it.
+const FITTED_STEP: f32 = 16.0;
 
 /// How much of what is kept may be pictures nobody is looking at, in bytes
 /// of pixels. The graphics card holds as much again.
@@ -224,22 +276,34 @@ impl Global for Kept {}
 impl Kept {
     /// The entries to let go of at `now`: what was not looked at for long,
     /// and of what is not being looked at, the longest unseen until the
-    /// rest fits. One opened large goes as soon as it is not looked at.
+    /// rest fits.
+    ///
+    /// Never a copy of the picture opened large. Not drawn lately does not
+    /// mean not on screen: a window nobody is using is not drawn again, and
+    /// still shows its last frame, which this would take the picture out
+    /// of. Those go when the lightbox closes or shows another picture
+    /// ([`close_large`], [`Kept::only_large`]).
     fn let_go(&mut self, now: Instant) -> Vec<Arc<RenderImage>> {
         let idle = |entry: &Entry| now.duration_since(entry.seen);
         let mut unseen: Vec<(Key, Duration, usize)> = self
             .entries
             .iter()
-            .filter(|(_, entry)| idle(entry) > LOOKED_AT && !matches!(entry.held, Held::Reading))
+            .filter(|(key, entry)| {
+                !key.1.is_large() && idle(entry) > LOOKED_AT && !matches!(entry.held, Held::Reading)
+            })
             .map(|(key, entry)| (*key, idle(entry), entry.bytes()))
             .collect();
         // Longest unseen first.
         unseen.sort_by_key(|unseen| std::cmp::Reverse(unseen.1));
-        let mut kept: usize = self.entries.values().map(Entry::bytes).sum();
+        let mut kept: usize = self
+            .entries
+            .iter()
+            .filter(|(key, _)| !key.1.is_large())
+            .map(|(_, entry)| entry.bytes())
+            .sum();
         let mut gone = Vec::new();
         for (key, idle, bytes) in unseen {
-            let large = key.1 == Fit::Large;
-            if !(large || idle > KEPT_FOR || kept > KEPT_MOST) {
+            if !(idle > KEPT_FOR || kept > KEPT_MOST) {
                 continue;
             }
             if let Some(entry) = self.entries.remove(&key) {
@@ -251,13 +315,20 @@ impl Kept {
     }
 
     /// Let go of every picture held large but the one at `key`: one is
-    /// looked at at a time, and the one before it is not waited out.
+    /// looked at at a time, and the one before it is not waited out. Of
+    /// that one picture, the copy of the other kind stays (the fitted one
+    /// under the large one while it is zoomed into); a fitted one for a box
+    /// of another size goes.
     fn only_large(&mut self, key: Key) -> Vec<Arc<RenderImage>> {
+        let fitted = |fit: Fit| matches!(fit, Fit::Fitted(..));
         let others: Vec<Key> = self
             .entries
             .iter()
             .filter(|(held, entry)| {
-                held.1 == Fit::Large && **held != key && !matches!(entry.held, Held::Reading)
+                held.1.is_large()
+                    && **held != key
+                    && !(held.0 == key.0 && fitted(held.1) != fitted(key.1))
+                    && !matches!(entry.held, Held::Reading)
             })
             .map(|(held, _)| *held)
             .collect();
@@ -383,7 +454,7 @@ fn draw(
         }
     };
     let mut gone = kept.let_go(now);
-    if fit == Fit::Large {
+    if fit.is_large() {
         gone.extend(kept.only_large(key));
     }
     for image in replaced.into_iter().chain(gone) {
@@ -596,26 +667,74 @@ mod tests {
     }
 
     #[test]
-    fn one_opened_large_and_one_long_unseen_are_let_go_of() {
+    fn one_long_unseen_is_let_go_of_but_never_one_opened_large() {
         let now = Instant::now();
         let ago = |secs: u64| now - Duration::from_secs(secs);
         let mut kept = Kept::default();
+        // A window left alone is not drawn again: what it shows large has
+        // not been drawn for minutes, and is on screen all the same.
         let _ = kept
             .entries
-            .insert((1, Fit::Large), entry(still(64), ago(3)));
+            .insert((1, Fit::Large), entry(still(64), ago(600)));
         let _ = kept
             .entries
-            .insert((2, Fit::Large), entry(still(64), ago(1)));
+            .insert((1, Fit::Fitted(48, 64)), entry(still(64), ago(600)));
         let _ = kept
             .entries
             .insert((3, Fit::Tile), entry(still(64), ago(60)));
         let _ = kept
             .entries
             .insert((4, Fit::Tile), entry(still(64), ago(30)));
-        assert_eq!(kept.let_go(now).len(), 2);
+        assert_eq!(kept.let_go(now).len(), 1);
         let mut left: Vec<Key> = kept.entries.keys().copied().collect();
-        left.sort_by_key(|key| key.0);
-        assert_eq!(left, [(2, Fit::Large), (4, Fit::Tile)]);
+        left.sort_by_key(|key| (key.0, matches!(key.1, Fit::Fitted(..))));
+        assert_eq!(
+            left,
+            [(1, Fit::Large), (1, Fit::Fitted(48, 64)), (4, Fit::Tile)]
+        );
+    }
+
+    #[test]
+    fn one_picture_is_held_large_at_a_time_in_both_its_copies() {
+        let now = Instant::now();
+        let mut kept = Kept::default();
+        for key in [
+            (1, Fit::Large),
+            (1, Fit::Fitted(48, 64)),
+            (2, Fit::Large),
+            (2, Fit::Fitted(48, 64)),
+            (2, Fit::Fitted(96, 128)),
+            (2, Fit::Tile),
+        ] {
+            let _ = kept.entries.insert(key, entry(still(8), now));
+        }
+        // Picture 2 drawn fitted in the larger box: picture 1 goes, and so
+        // does picture 2 fitted to the box the window had before.
+        assert_eq!(kept.only_large((2, Fit::Fitted(96, 128))).len(), 3);
+        let mut left: Vec<Key> = kept.entries.keys().copied().collect();
+        left.sort_by_key(|key| format!("{key:?}"));
+        assert_eq!(
+            left,
+            [(2, Fit::Fitted(96, 128)), (2, Fit::Large), (2, Fit::Tile)]
+        );
+        // Closed: every copy held large goes, what the conversation shows stays.
+        assert_eq!(kept.only_large((0, Fit::Face)).len(), 2);
+        assert_eq!(
+            kept.entries.keys().copied().collect::<Vec<_>>(),
+            [(2, Fit::Tile)]
+        );
+    }
+
+    #[test]
+    fn a_fitted_copy_is_read_at_its_box_in_screen_pixels() {
+        assert_eq!(Fit::fitted((1000.0, 1381.4)), Fit::Fitted(1008, 1392));
+        assert_eq!(Fit::fitted((1008.0, 0.0)), Fit::Fitted(1008, 16));
+        assert_eq!(Fit::Fitted(1008, 1392).most(1.0).fits, (1008, 1392));
+        assert_eq!(
+            Fit::Fitted(1008, 1392).most(1.5).fits,
+            (1512, 2088),
+            "the screen's scale exactly, not rounded up to two"
+        );
     }
 
     #[test]
