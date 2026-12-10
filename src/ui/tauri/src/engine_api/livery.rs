@@ -76,7 +76,7 @@ pub struct LiveryInfo {
 }
 
 /// The file in a `data:` address, and what it says the file is.
-fn art(uri: Option<&str>) -> Option<LiveryArt> {
+pub(super) fn art(uri: Option<&str>) -> Option<LiveryArt> {
     use base64::Engine as _;
     let (head, encoded) = uri?.strip_prefix("data:")?.split_once(";base64,")?;
     let bytes = base64::engine::general_purpose::STANDARD
@@ -146,7 +146,12 @@ pub struct LiveryChange {
 impl LiveryChange {
     /// The fields named, and the document holding their values, as the
     /// server takes them.
-    fn into_wire(self) -> (Vec<String>, mumble_protocol::proto::fancy::domain::LiveryDoc) {
+    fn into_wire(
+        self,
+    ) -> (
+        Vec<String>,
+        mumble_protocol::proto::fancy::domain::LiveryDoc,
+    ) {
         use mumble_protocol::proto::fancy::domain::{LiveryDoc, livery_doc};
         let mut fields = Vec::new();
         let mut doc = LiveryDoc::default();
