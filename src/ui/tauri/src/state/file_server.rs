@@ -874,8 +874,27 @@ impl AppState {
 
     /// Stream a file's raw bytes (admin preview) and return them as standard
     /// base64 for the webview to render inline.  Admin-only
-    /// (`GET /admin/files/{id}/raw`).
+    /// (`GET /admin/files/{id}/raw`), or on Starling, the file's own signed
+    /// download URL.
     pub async fn admin_file_base64(&self, req: AdminPreviewRequest) -> Result<String, String> {
+        // Starling keeps the files itself and has no admin HTTP route: the
+        // listing and deleting already went over the connection, and the
+        // preview still asked `{base}/admin/files/...` with no base at all,
+        // which reqwest refuses to build ("builder error").
+        if starling_store(&req.base_url, self.starling_files_available()) {
+            let url = self.starling_download_url(&req.file_id).await?;
+            let resp = self
+                .http_client
+                .get(&url)
+                .send()
+                .await
+                .map_err(|e| format!("preview request failed: {e}"))?;
+            if !resp.status().is_success() {
+                return Err(format!("preview failed: {}", resp.status()));
+            }
+            return read_capped(resp, req.max_bytes).await;
+        }
+
         let endpoint = format!(
             "{}/admin/files/{}/raw",
             req.base_url.trim_end_matches('/'),
@@ -894,18 +913,7 @@ impl AppState {
                 read_error_body(resp).await
             ));
         }
-
-        let mut buf: Vec<u8> = Vec::new();
-        let mut stream = resp.bytes_stream();
-        use futures_util::StreamExt;
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|e| format!("preview stream error: {e}"))?;
-            if req.max_bytes > 0 && buf.len() as u64 + chunk.len() as u64 > req.max_bytes {
-                return Err(format!("file exceeds max_bytes ({})", req.max_bytes));
-            }
-            buf.extend_from_slice(&chunk);
-        }
-        Ok(STANDARD.encode(&buf))
+        read_capped(resp, req.max_bytes).await
     }
 
     /// List the *caller's own* uploaded files (`GET /me/files`).  Unlike the
@@ -1077,6 +1085,28 @@ impl AppState {
     }
 }
 
+/// Whether a preview is the Starling store's: it says it does files, or no
+/// file server address was given at all, which only Starling leaves empty.
+fn starling_store(base_url: &str, starling_files: Option<bool>) -> bool {
+    starling_files == Some(true) || base_url.trim().is_empty()
+}
+
+/// A response's body as standard base64, refused once it passes `max_bytes`
+/// (0 for no limit).
+async fn read_capped(resp: reqwest::Response, max_bytes: u64) -> Result<String, String> {
+    use futures_util::StreamExt;
+    let mut buf: Vec<u8> = Vec::new();
+    let mut stream = resp.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| format!("preview stream error: {e}"))?;
+        if max_bytes > 0 && buf.len() as u64 + chunk.len() as u64 > max_bytes {
+            return Err(format!("file exceeds max_bytes ({max_bytes})"));
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    Ok(STANDARD.encode(&buf))
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(
@@ -1085,6 +1115,14 @@ mod tests {
         reason = "tests panic on failure"
     )]
     use super::*;
+
+    #[test]
+    fn a_starling_store_is_told_by_its_flag_or_by_no_address() {
+        assert!(starling_store("", None), "no address: only Starling leaves it empty");
+        assert!(starling_store("https://files.example", Some(true)));
+        assert!(!starling_store("https://files.example", None));
+        assert!(!starling_store("https://files.example", Some(false)));
+    }
 
     #[test]
     fn parse_file_id_from_valid_url() {

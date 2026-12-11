@@ -5525,6 +5525,59 @@ mod tests {
             let _ = std::fs::remove_dir_all(dir);
         }
     }
+    /// The file server page's preview reads a file Starling keeps. It used to
+    /// ask the old file server's `/admin/files/{id}/raw` with no address at
+    /// all, and every preview failed with "builder error".
+    #[test]
+    #[ignore = "needs a live Fancy server that keeps files, and its SuperUser password"]
+    fn live_fancy_the_file_server_page_previews_a_stored_file() {
+        use crate::engine::{AdminNews, FileNews, FileTask};
+
+        let password =
+            std::env::var("FANCY_GPUI_TEST_SUPERUSER").expect("FANCY_GPUI_TEST_SUPERUSER");
+        let (admin, admin_dir) = fancy_client("SuperUser", Some(password));
+        wait_for("the administrator to connect", || {
+            admin.snapshot().current_channel.is_some()
+        });
+        let room = Conversation::Channel(admin.snapshot().current_channel.expect("a channel"));
+        let contents: Vec<u8> = (0..5_000_u32).flat_map(u32::to_le_bytes).collect();
+        let original = admin_dir.join("preview-me.bin");
+        std::fs::write(&original, &contents).expect("writable");
+        admin.send_file(room, original);
+        let key = || {
+            admin
+                .messages(room)
+                .into_iter()
+                .find_map(|message| message.files.into_iter().next())
+                .and_then(|file| file.key)
+        };
+        wait_for("the file to be shared", || key().is_some());
+        let key = key().expect("a key").to_string();
+
+        let events = admin.events();
+        admin.file_admin(FileTask::Bytes {
+            id: key.clone(),
+            most: 0,
+        });
+        let mut read = None;
+        wait_for("the preview to be read", || {
+            while let Ok(event) = events.try_recv() {
+                if let EngineEvent::ServerAdmin(AdminNews::Files(FileNews::Bytes { id, bytes })) =
+                    event
+                    && id == key
+                {
+                    read = Some(bytes);
+                }
+            }
+            read.is_some()
+        });
+        let bytes = read.expect("answered").expect("the preview is read, not refused");
+        assert_eq!(*bytes, contents, "byte for byte");
+
+        admin.shutdown();
+        let _ = std::fs::remove_dir_all(admin_dir);
+    }
+
     /// A file is shared by one who may and saved by the other, byte for
     /// byte.
     #[test]

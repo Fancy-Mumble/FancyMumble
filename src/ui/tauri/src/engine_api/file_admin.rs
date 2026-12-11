@@ -370,8 +370,8 @@ impl EngineHandle {
     ///
     /// # Errors
     ///
-    /// When the server refuses, the file is larger, or the store is the
-    /// canon's, which has no such route.
+    /// When the server refuses (on Starling: a file from a channel the user
+    /// may not read), or the file is larger.
     pub async fn stored_file_bytes(&self, id: &str, most: u64) -> Result<Vec<u8>, String> {
         let (base_url, session_jwt) = self.admin_creds();
         let encoded = self
