@@ -134,3 +134,45 @@ fn the_page_is_offered_only_to_who_may_write_the_roots_rules(cx: &mut TestAppCon
         Some(AdminPage::Health)
     );
 }
+
+#[gpui::test]
+fn a_value_says_what_it_means_when_the_pointer_rests_on_it(cx: &mut TestAppContext) {
+    let (_shell, _engine, cx) = health_page(cx);
+    for value in [
+        "health-tile-slowest",
+        "health-load-gateway",
+        "health-bar-89",
+    ] {
+        let at = cx.debug_bounds(value).expect("shown").center();
+        cx.simulate_mouse_move(at, None, gpui::Modifiers::none());
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        assert!(
+            cx.debug_bounds("health-tip").is_some(),
+            "{value} has a tooltip"
+        );
+        cx.simulate_mouse_move(
+            gpui::point(gpui::px(1.0), gpui::px(1.0)),
+            None,
+            gpui::Modifiers::none(),
+        );
+        cx.run_until_parked();
+    }
+}
+
+#[gpui::test]
+fn the_services_are_put_in_order_by_a_column_head(cx: &mut TestAppContext) {
+    let (shell, _engine, cx) = health_page(cx);
+    let first = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, _| {
+            let page = shell.health_page().expect("page");
+            let health = page.health.as_ref().expect("read");
+            health.services[page.order[0]].service.clone()
+        })
+    };
+    click(cx, "health-services-sort-1");
+    assert_eq!(first(&shell, cx), "audit", "by name, A to Z");
+    click(cx, "health-services-sort-1");
+    assert_eq!(first(&shell, cx), "voice", "and Z to A");
+}

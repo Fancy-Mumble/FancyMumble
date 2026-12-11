@@ -419,7 +419,11 @@ impl Render for DraggedUser {
             .shadow_lg()
             .text_size(px(12.5))
             .text_color(self.ink)
-            .child(Avatar::new(&self.name).picture(self.avatar.as_ref()).size(20.0))
+            .child(
+                Avatar::new(&self.name)
+                    .picture(self.avatar.as_ref())
+                    .size(20.0),
+            )
             .child(self.name.clone())
     }
 }
@@ -445,9 +449,11 @@ fn takes_users<E: InteractiveElement>(
                 style
             }
         })
-        .on_drop(cx.listener(move |shell, carried: &DraggedUser, window, cx| {
-            shell.drop_user(carried.session, carried.own, id, window, cx);
-        }))
+        .on_drop(
+            cx.listener(move |shell, carried: &DraggedUser, window, cx| {
+                shell.drop_user(carried.session, carried.own, id, window, cx);
+            }),
+        )
 }
 
 /// Whether a drop of `carried` would be acted on.

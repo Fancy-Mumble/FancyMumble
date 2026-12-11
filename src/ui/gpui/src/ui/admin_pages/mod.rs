@@ -372,7 +372,7 @@ impl Shell {
             AdminNews::AuditPage(page) => self.audit_took_page(page),
             AdminNews::AuditEntry(entry) => self.audit_took_entry(entry),
             AdminNews::AuditFacts(facts) => self.audit_took_facts(facts),
-            AdminNews::Health(answer) => self.health_news(answer),
+            AdminNews::Health(answer) => self.health_news(answer, cx),
         }
         cx.notify();
     }

@@ -248,7 +248,9 @@ fn a_long_about_is_held_to_its_room_and_fades_where_there_is_more(cx: &mut TestA
     cx.run_until_parked();
     redraw(&shell, cx);
     let top = cx.debug_bounds("card-about-fade-top").expect("more above");
-    let bottom = cx.debug_bounds("card-about-fade-bottom").expect("and below");
+    let bottom = cx
+        .debug_bounds("card-about-fade-bottom")
+        .expect("and below");
     let room = cx.debug_bounds("card-about").expect("the room");
     // Laid right to the room's edges: a fade a pixel short leaves a line of
     // whatever is under it showing above or below.

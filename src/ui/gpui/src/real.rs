@@ -4616,11 +4616,17 @@ mod tests {
             },
         );
         assert!(
-            notice.entries.iter().any(|entry| entry.category == "audit.kick"),
+            notice
+                .entries
+                .iter()
+                .any(|entry| entry.category == "audit.kick"),
             "the kick is a notice"
         );
         assert!(
-            notice.entries.iter().all(|entry| entry.severity == "notice"),
+            notice
+                .entries
+                .iter()
+                .all(|entry| entry.severity == "notice"),
             "and only notices come back: {:?}",
             notice
                 .entries
@@ -4644,7 +4650,10 @@ mod tests {
                 ..AuditQuery::default()
             },
         );
-        assert!(nowhere.entries.is_empty(), "and a search for nothing finds nothing");
+        assert!(
+            nowhere.entries.is_empty(),
+            "and a search for nothing finds nothing"
+        );
 
         let client = ask(
             "source",
@@ -4653,7 +4662,10 @@ mod tests {
                 ..AuditQuery::default()
             },
         );
-        assert!(client.entries.is_empty(), "nothing here is a client's claim");
+        assert!(
+            client.entries.is_empty(),
+            "nothing here is a client's claim"
+        );
 
         for (engine, dir) in [(admin, admin_dir), (guest, guest_dir)] {
             engine.shutdown();
@@ -5571,7 +5583,9 @@ mod tests {
             }
             read.is_some()
         });
-        let bytes = read.expect("answered").expect("the preview is read, not refused");
+        let bytes = read
+            .expect("answered")
+            .expect("the preview is read, not refused");
         assert_eq!(*bytes, contents, "byte for byte");
 
         admin.shutdown();
