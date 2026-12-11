@@ -1102,6 +1102,69 @@ fn a_channel_whose_history_is_sealed_says_which_way_on_its_row(cx: &mut TestAppC
     assert!(cx.debug_bounds("sealed-2").is_some());
 }
 
+/// Carry what is tagged `from` onto what is tagged `onto`, as a hand would.
+fn drag(cx: &mut VisualTestContext, from: &'static str, onto: &'static str) {
+    use gpui::MouseButton;
+    let start = cx.debug_bounds(from).expect("what is dragged").center();
+    let end = cx.debug_bounds(onto).expect("where it is dropped").center();
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+    for step in 1..=4 {
+        let at = start + (end - start) * (step as f32 / 4.0);
+        cx.simulate_mouse_move(at, Some(MouseButton::Left), Modifiers::none());
+    }
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn somebody_dragged_onto_a_channel_is_moved_there(cx: &mut TestAppContext) {
+    let (_shell, engine, cx) = shell(cx);
+    drag(cx, "user-3", "channel-2");
+    assert_eq!(
+        engine.actions().last(),
+        Some(&Action::MoveUser {
+            session: 3,
+            channel: 2
+        })
+    );
+}
+
+#[gpui::test]
+fn the_user_dragged_onto_a_channel_goes_there_themselves(cx: &mut TestAppContext) {
+    let (shell, engine, cx) = shell(cx);
+    let own = shell.read_with(cx, |shell, _| shell.snapshot.own_session.expect("own"));
+    let own_row: &'static str = Box::leak(format!("user-{own}").into_boxed_str());
+    drag(cx, own_row, "channel-2");
+    assert!(
+        !engine
+            .actions()
+            .iter()
+            .any(|action| matches!(action, Action::MoveUser { .. })),
+        "the user's own drop joins rather than moves"
+    );
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.snapshot.current_channel, Some(2), "they went");
+    });
+}
+
+#[gpui::test]
+fn nobody_is_moved_where_the_user_may_not_move_people(cx: &mut TestAppContext) {
+    use crate::rights::{Right, Rights};
+    let (_shell, engine, cx) = shell(cx);
+    engine.alter_channel(2, |channel| {
+        channel.rights = Rights::only(&[Right::REGISTER]);
+    });
+    cx.run_until_parked();
+    drag(cx, "user-3", "channel-2");
+    assert!(
+        !engine
+            .actions()
+            .iter()
+            .any(|action| matches!(action, Action::MoveUser { .. })),
+        "no right to move people there"
+    );
+}
+
 #[gpui::test]
 fn somebody_is_moved_to_a_channel_chosen_from_the_tree(cx: &mut TestAppContext) {
     let (shell, engine, cx) = shell(cx);

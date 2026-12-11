@@ -8,7 +8,8 @@ use gpui::{
 use super::Shell;
 use super::kit::{Avatar, Badge, IconButton, Kbd, Paper, Tone, Variant};
 use super::widgets::{EMPHASIS, icon, label};
-use crate::engine::{Channel, Connection, Conversation, User, Voice};
+use crate::engine::{Action, Channel, ChannelId, Connection, Conversation, Session, User, Voice};
+use crate::rights::Right;
 use crate::theme::{Fill, Kind, Theme};
 
 /// `channels` in the order a tree lists them - each parent, then its
@@ -349,6 +350,7 @@ fn channel_row(
                 }),
         })
         .when(current, |row| row.font_weight(EMPHASIS))
+        .map(|row| takes_users(row, channel, current, theme, cx))
         .on_mouse_down(
             gpui::MouseButton::Right,
             cx.listener(move |shell, event: &gpui::MouseDownEvent, _, cx| {
@@ -387,6 +389,105 @@ fn channel_row(
     }
 }
 
+/// Somebody carried from the tree, by their row.
+#[derive(Clone)]
+pub(super) struct DraggedUser {
+    session: Session,
+    /// The local user: dropped on a channel, they go there themselves.
+    own: bool,
+    name: SharedString,
+    avatar: Option<std::sync::Arc<gpui::Image>>,
+    ground: gpui::Hsla,
+    ink: gpui::Hsla,
+    line: gpui::Hsla,
+    radius: gpui::Pixels,
+}
+
+impl Render for DraggedUser {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .debug_selector(|| "user-carried".to_owned())
+            .h(px(30.0))
+            .flex()
+            .items_center()
+            .gap(px(9.0))
+            .px(px(8.0))
+            .rounded(self.radius)
+            .bg(self.ground)
+            .border_1()
+            .border_color(self.line)
+            .shadow_lg()
+            .text_size(px(12.5))
+            .text_color(self.ink)
+            .child(Avatar::new(&self.name).picture(self.avatar.as_ref()).size(20.0))
+            .child(self.name.clone())
+    }
+}
+
+/// Whoever is dropped on `element` goes to `channel`: the local user by
+/// joining it, anybody else by being moved, which takes the right to move
+/// people there. It lights up only for a drop that would be taken.
+fn takes_users<E: InteractiveElement>(
+    element: E,
+    channel: &Channel,
+    current: bool,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> E {
+    let id = channel.id;
+    let may_move = channel.rights.has(Right::MOVE);
+    let lit = theme.c.accent.opacity(0.16);
+    element
+        .drag_over::<DraggedUser>(move |style, carried: &DraggedUser, _, _| {
+            if taken(carried, current, may_move) {
+                style.bg(lit)
+            } else {
+                style
+            }
+        })
+        .on_drop(cx.listener(move |shell, carried: &DraggedUser, window, cx| {
+            shell.drop_user(carried.session, carried.own, id, window, cx);
+        }))
+}
+
+/// Whether a drop of `carried` would be acted on.
+fn taken(carried: &DraggedUser, current: bool, may_move: bool) -> bool {
+    if carried.own { !current } else { may_move }
+}
+
+impl Shell {
+    /// `session` was dropped on `channel`.
+    fn drop_user(
+        &mut self,
+        session: Session,
+        own: bool,
+        channel: ChannelId,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        if own {
+            if self.snapshot.current_channel != Some(channel) {
+                let _ = self.enter(channel, window, cx);
+            }
+            return;
+        }
+        let there = self
+            .snapshot
+            .channels
+            .iter()
+            .find(|known| known.id == channel);
+        let may_move = there.is_some_and(|there| there.rights.has(Right::MOVE));
+        let already = self
+            .snapshot
+            .users
+            .iter()
+            .any(|user| user.session == session && user.channel == channel);
+        if may_move && !already {
+            self.engine.act(Action::MoveUser { session, channel });
+        }
+    }
+}
+
 /// A channel's name on its row, and where its people are shown as faces,
 /// the faces after it.
 fn channel_name(shell: &Shell, channel: &Channel, stacked: bool, theme: &Theme) -> Vec<AnyElement> {
@@ -407,7 +508,7 @@ fn channel_name(shell: &Shell, channel: &Channel, stacked: bool, theme: &Theme) 
 }
 
 /// The people in channel `id` as faces, for the row the channel is on.
-fn stacked_faces(shell: &Shell, id: crate::engine::ChannelId) -> super::kit::FaceStack {
+fn stacked_faces(shell: &Shell, id: ChannelId) -> super::kit::FaceStack {
     let faces = shell
         .occupants(id)
         .map(|user| super::kit::Face {
@@ -540,7 +641,9 @@ fn occupant_list(
     theme: &Theme,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
+    let current = shell.snapshot.current_channel == Some(channel.id);
     div()
+        .id(("occupants", channel.id as usize))
         .flex_none()
         .ml(px(INDENT * depth as f32))
         .flex()
@@ -548,6 +651,9 @@ fn occupant_list(
         .gap(px(1.0))
         .px(px(8.0))
         .pb(px(8.0))
+        // Its people stand for the channel too: dropped among them, somebody
+        // joins them.
+        .map(|list| takes_users(list, channel, current, theme, cx))
         // Where every row is a plate of its own, the people stand under it
         // on no card.
         .when(!theme.skin.marks.plated_rows, |list| {
@@ -577,9 +683,21 @@ fn occupant_row(
     let session = user.session;
     let open = shell.open == Some(Conversation::Direct(session));
     let hover = theme.c.hover;
+    let carried = DraggedUser {
+        session,
+        own,
+        name: user.name.clone(),
+        avatar: user.avatar.clone(),
+        ground: theme.c.card2,
+        ink: theme.c.text,
+        line: theme.c.accent_line,
+        radius: theme.skin.radius_md,
+    };
     div()
         .id(("user", session as usize))
         .debug_selector(move || format!("user-{session}"))
+        // Carried onto a channel, they are moved there: the web UI's drag.
+        .on_drag(carried, |carried, _, _, cx| cx.new(|_| carried.clone()))
         .h(px(30.0))
         .flex()
         .items_center()
