@@ -152,6 +152,24 @@ fn a_value_says_what_it_means_when_the_pointer_rests_on_it(cx: &mut TestAppConte
             cx.debug_bounds("health-tip").is_some(),
             "{value} has a tooltip"
         );
+        // Each line below the one before it. The test platform does not wrap
+        // words as a real window does, so the overlap a wrapped line once
+        // caused shows only in a real window; this keeps the order honest.
+        let mut above: Option<gpui::Bounds<gpui::Pixels>> = None;
+        for at in 0.. {
+            let Some(line) =
+                cx.debug_bounds(Box::leak(format!("health-tip-line-{at}").into_boxed_str()))
+            else {
+                break;
+            };
+            if let Some(above) = above {
+                assert!(
+                    line.origin.y >= above.origin.y + above.size.height,
+                    "{value}: line {at} overlaps the one above"
+                );
+            }
+            above = Some(line);
+        }
         cx.simulate_mouse_move(
             gpui::point(gpui::px(1.0), gpui::px(1.0)),
             None,

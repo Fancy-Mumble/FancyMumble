@@ -741,7 +741,7 @@ fn cells(row: usize, service: &ServiceHealth, theme: &Theme) -> Vec<Cell> {
         .items_center()
         .gap(px(8.0))
         .text_size(px(12.0))
-        .tooltip(tip(load_words(&service.load)))
+        .tooltip(marked_tip(load_words(&service.load)))
         .children(busiest(&service.load, theme));
     vec![
         Cell::Own(state.into_any_element()),
@@ -837,10 +837,11 @@ fn busiest(load: &[HealthLoad], theme: &Theme) -> Vec<AnyElement> {
     parts
 }
 
-/// The tooltip of a service's queues: each of them, exactly.
-fn load_words(load: &[HealthLoad]) -> Vec<SharedString> {
+/// The tooltip of a service's queues: each of them, exactly, bright, and
+/// under it what it means.
+fn load_words(load: &[HealthLoad]) -> Vec<(SharedString, bool)> {
     if load.is_empty() {
-        return vec![t!("This service reports no queues.")];
+        return vec![(t!("This service reports no queues."), true)];
     }
     let mut words = Vec::new();
     for queue in load {
@@ -861,9 +862,9 @@ fn load_words(load: &[HealthLoad]) -> Vec<SharedString> {
                 peak = exact(&queue.name, queue.peak)
             )
         };
-        words.push(line);
+        words.push((line, true));
         if let Some(about) = load_about(&queue.name) {
-            words.push(about);
+            words.push((about, false));
         }
     }
     words
@@ -1076,15 +1077,27 @@ fn dot(color: Hsla) -> impl IntoElement {
 
 /// A tooltip of a few lines, the first in the text's ink and the rest
 /// quieter: what a value is, then what is normal.
-struct Lines(Vec<SharedString>);
+struct Lines(Vec<(SharedString, bool)>);
+
+/// How wide a tip is whose lines wrap.
+const TIP_WIDTH: f32 = 360.0;
+/// The longest line that fits on one line of a tip that wide.
+const TIP_FITS: usize = 52;
 
 impl Render for Lines {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = ActiveTheme::get(cx);
+        // Wrapped words need a width to be measured against: with only a
+        // most, a line was laid out as one and painted as two, over the next.
+        // A tip whose lines all fit stays as narrow as they are.
+        let wraps = self
+            .0
+            .iter()
+            .any(|(line, _)| line.chars().count() > TIP_FITS);
         div()
             .debug_selector(|| "health-tip".to_owned())
             .mt(px(6.0))
-            .max_w(px(360.0))
+            .when(wraps, |tip| tip.w(px(TIP_WIDTH)))
             .px(px(10.0))
             .py(px(7.0))
             .rounded(theme.skin.radius_sm)
@@ -1096,15 +1109,32 @@ impl Render for Lines {
             .flex()
             .flex_col()
             .gap(px(3.0))
-            .children(self.0.iter().enumerate().map(|(at, line)| {
+            .children(self.0.iter().enumerate().map(|(at, (line, strong))| {
                 div()
-                    .text_color(if at == 0 { theme.c.text } else { theme.c.muted })
+                    .debug_selector(move || format!("health-tip-line-{at}"))
+                    .w_full()
+                    .text_color(if *strong { theme.c.text } else { theme.c.muted })
                     .child(line.clone())
             }))
     }
 }
 
+/// A tip whose first line is what the value is and the rest what it means.
 fn tip(lines: Vec<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    marked_tip(
+        lines
+            .into_iter()
+            .enumerate()
+            .map(|(at, line)| (line, at == 0))
+            .collect(),
+    )
+}
+
+/// A tip whose lines say for themselves which are values (`true`, bright)
+/// and which explain them.
+fn marked_tip(
+    lines: Vec<(SharedString, bool)>,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     move |_, cx| cx.new(|_| Lines(lines.clone())).into()
 }
 
