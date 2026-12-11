@@ -594,6 +594,18 @@ pub struct Query {
     /// `PreviewRequest.request_id` exists.
     #[prost(string, tag = "6")]
     pub query_id: ::prost::alloc::string::String,
+    /// Matched, case-insensitively, anywhere in the action, actor or detail.
+    #[prost(string, tag = "7")]
+    pub text: ::prost::alloc::string::String,
+    /// `info`, `notice` or `warning`.
+    #[prost(string, tag = "8")]
+    pub severity: ::prost::alloc::string::String,
+    /// `server` matches everything this server records; anything else nothing.
+    #[prost(string, tag = "9")]
+    pub source: ::prost::alloc::string::String,
+    /// Narrow to what was done in one channel. Indexed, like `target_account`.
+    #[prost(uint32, optional, tag = "10")]
+    pub target_channel: ::core::option::Option<u32>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct AuditRecord {
@@ -621,6 +633,9 @@ pub struct AuditRecord {
     /// A stored avatar or comment can be fetched with SnapshotQuery.
     #[prost(bool, tag = "10")]
     pub has_snapshot: bool,
+    /// `info`, `notice` or `warning`, from the category.
+    #[prost(string, tag = "11")]
+    pub severity: ::prost::alloc::string::String,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct Page {

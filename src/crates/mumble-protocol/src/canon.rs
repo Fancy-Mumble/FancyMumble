@@ -784,6 +784,14 @@ fn audit_query_to_canon(query: &mumble_tcp::FancyAuditQuery) -> Vec<u8> {
             // which the tab's filter rail cannot do - it is a single select.
             category: query.categories.first().cloned().unwrap_or_default(),
             target_account: u64::from(query.target_user_id.unwrap_or_default()),
+            // These four were dropped here, so the tab's severity, source,
+            // channel and search filters asked for the unfiltered log. Actor
+            // and SQL stay dropped: the canon has no actor id to match, and no
+            // SQL surface; the tab is told so rather than shown everything.
+            text: query.text.clone().unwrap_or_default(),
+            severity: query.severity.clone().unwrap_or_default(),
+            source: query.source.clone().unwrap_or_default(),
+            target_channel: query.channel_id,
             page: Some(fancy::wire::Cursor {
                 // Keyset pagination by entry id. Epoch 0 numbers entries and
                 // the canon names them, so a cursor is the id as text; empty
@@ -838,6 +846,9 @@ fn audit_entry(record: &fancy::feature::AuditRecord) -> mumble_tcp::AuditEntry {
         // rendering never applies.
         source: Some("server".to_owned()),
         category: Some(record.category.clone()),
+        // The server's, from the category; empty from a server too old to
+        // say, which the tab shows as info, as it always did.
+        severity: (!record.severity.is_empty()).then(|| record.severity.clone()),
         actor_name: Some(record.actor.clone()),
         target_user_id: (record.target_account > 0)
             .then(|| u32::try_from(record.target_account).unwrap_or(u32::MAX)),
@@ -3944,6 +3955,10 @@ mod tests {
             since_ms: Some(100),
             until_ms: Some(200),
             limit: Some(25),
+            severity: Some("notice".to_owned()),
+            source: Some("server".to_owned()),
+            channel_id: Some(0),
+            text: Some("spam".to_owned()),
             ..Default::default()
         });
         let fancy::feature::audit_envelope::Body::Query(query) = body else {
@@ -3955,6 +3970,23 @@ mod tests {
         assert_eq!(query.since_ms, 100);
         assert_eq!(query.until_ms, 200);
         assert_eq!(query.page.expect("a cursor").limit, 25);
+        // Dropped here before, so the tab's filter rail did nothing.
+        assert_eq!(query.severity, "notice");
+        assert_eq!(query.source, "server");
+        assert_eq!(query.target_channel, Some(0), "the root is a channel too");
+        assert_eq!(query.text, "spam");
+    }
+
+    #[test]
+    fn an_audit_entry_says_the_servers_severity() {
+        let entry = audit_entry(&fancy::feature::AuditRecord {
+            category: "audit.ban".to_owned(),
+            severity: "warning".to_owned(),
+            ..Default::default()
+        });
+        assert_eq!(entry.severity.as_deref(), Some("warning"));
+        let older = audit_entry(&fancy::feature::AuditRecord::default());
+        assert_eq!(older.severity, None, "an older server says nothing");
     }
 
     #[test]
@@ -4171,6 +4203,7 @@ mod tests {
                         target_account: 7,
                         target_channel: 3,
                         has_snapshot: true,
+                        severity: "warning".to_owned(),
                     }],
                     page: Some(fancy::wire::PageInfo {
                         more: true,

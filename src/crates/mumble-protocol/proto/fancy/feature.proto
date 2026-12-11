@@ -420,6 +420,14 @@ message Query {
   // slower one's page overwrites the newer one's. Same reason
   // `PreviewRequest.request_id` exists.
   string query_id = 6;
+  // Matched, case-insensitively, anywhere in the action, actor or detail.
+  string text = 7;
+  // `info`, `notice` or `warning`.
+  string severity = 8;
+  // `server` matches everything this server records; anything else nothing.
+  string source = 9;
+  // Narrow to what was done in one channel. Indexed, like `target_account`.
+  optional uint32 target_channel = 10;
 }
 
 message AuditRecord {
@@ -437,6 +445,8 @@ message AuditRecord {
   uint32 target_channel = 9;
   // A stored avatar or comment can be fetched with SnapshotQuery.
   bool has_snapshot = 10;
+  // `info`, `notice` or `warning`, from the category.
+  string severity = 11;
 }
 
 message Page {

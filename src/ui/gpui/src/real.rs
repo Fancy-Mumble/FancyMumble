@@ -4555,6 +4555,112 @@ mod tests {
             let _ = std::fs::remove_dir_all(dir);
         }
     }
+    /// The audit tab's filters reach the server. Against Starling every one
+    /// but category, target and time used to be dropped on the way, so a
+    /// severity, source or search narrowed nothing.
+    ///
+    /// FANCY_GPUI_TEST_FANCY=127.0.0.1:64738 FANCY_GPUI_TEST_SUPERUSER=<password> \
+    ///   cargo test -- --ignored live_fancy_the_audit
+    #[test]
+    #[ignore = "needs a live Fancy server and its SuperUser password"]
+    fn live_fancy_the_audit_filters_narrow_the_log() {
+        use crate::engine::{AdminNews, AuditPage, AuditQuery};
+
+        let password =
+            std::env::var("FANCY_GPUI_TEST_SUPERUSER").expect("FANCY_GPUI_TEST_SUPERUSER");
+        let (admin, admin_dir) = fancy_client("SuperUser", Some(password));
+        let (guest, guest_dir) = fancy_client("AuditKicked", None);
+        let session = || {
+            admin
+                .snapshot()
+                .users
+                .iter()
+                .find(|user| user.name.as_ref() == "AuditKicked")
+                .map(|user| user.session)
+        };
+        wait_for("both to connect", || session().is_some());
+        let kicked = session().expect("the guest");
+        admin.act(Action::Kick {
+            session: kicked,
+            reason: "audit filter test".to_owned(),
+        });
+        wait_for("the guest to be gone", || session().is_none());
+
+        let events = admin.events();
+        let ask = |name: &str, query: AuditQuery| -> AuditPage {
+            let id = format!("live-{name}");
+            admin.audit_query(AuditQuery {
+                query_id: Some(id.clone()),
+                limit: Some(200),
+                ..query
+            });
+            let mut answer = None;
+            wait_for(name, || {
+                while let Ok(event) = events.try_recv() {
+                    if let EngineEvent::ServerAdmin(AdminNews::AuditPage(page)) = event
+                        && page.query_id.as_deref() == Some(id.as_str())
+                    {
+                        answer = Some(page);
+                    }
+                }
+                answer.is_some()
+            });
+            answer.expect("answered")
+        };
+
+        let notice = ask(
+            "notice",
+            AuditQuery {
+                severity: Some("notice".to_owned()),
+                ..AuditQuery::default()
+            },
+        );
+        assert!(
+            notice.entries.iter().any(|entry| entry.category == "audit.kick"),
+            "the kick is a notice"
+        );
+        assert!(
+            notice.entries.iter().all(|entry| entry.severity == "notice"),
+            "and only notices come back: {:?}",
+            notice
+                .entries
+                .iter()
+                .map(|entry| (&entry.category, &entry.severity))
+                .collect::<Vec<_>>()
+        );
+
+        let searched = ask(
+            "text",
+            AuditQuery {
+                text: Some("auditkicked".to_owned()),
+                ..AuditQuery::default()
+            },
+        );
+        assert!(!searched.entries.is_empty(), "the search finds the guest");
+        let nowhere = ask(
+            "no match",
+            AuditQuery {
+                text: Some("no entry says this".to_owned()),
+                ..AuditQuery::default()
+            },
+        );
+        assert!(nowhere.entries.is_empty(), "and a search for nothing finds nothing");
+
+        let client = ask(
+            "source",
+            AuditQuery {
+                source: Some("client".to_owned()),
+                ..AuditQuery::default()
+            },
+        );
+        assert!(client.entries.is_empty(), "nothing here is a client's claim");
+
+        for (engine, dir) in [(admin, admin_dir), (guest, guest_dir)] {
+            engine.shutdown();
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
     /// A server that goes away is waited for, and come back to when it
     /// is there again; giving up meanwhile ends the waiting.
     ///
