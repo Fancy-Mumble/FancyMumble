@@ -57,6 +57,29 @@ impl Shared {
     }
 
     /// Do `task` of the file store on the runtime, and tell what it said.
+    /// Ask how the server is, with the pass kept from last time.
+    pub(super) fn server_health(self: &Arc<Self>, runtime: &tokio::runtime::Handle) {
+        let shared = Arc::clone(self);
+        drop(runtime.spawn(async move {
+            let pass = shared
+                .health_pass
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone();
+            let answer = match shared.engine.server_health(pass).await {
+                Ok((health, pass)) => {
+                    *shared
+                        .health_pass
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(pass);
+                    Ok(health)
+                }
+                Err(error) => Err(error.into()),
+            };
+            shared.tell(EngineEvent::ServerAdmin(AdminNews::Health(answer)));
+        }));
+    }
+
     pub(super) fn file_admin(self: &Arc<Self>, runtime: &tokio::runtime::Handle, task: FileTask) {
         let shared = Arc::clone(self);
         drop(runtime.spawn(async move {

@@ -39,6 +39,13 @@ pub(crate) fn audit_log_supported(facts: ServerFacts) -> bool {
             .is_some_and(|version| version >= AUDIT_LOG_MIN)
 }
 
+/// Whether the server publishes its health to an administrator: Starling,
+/// through its operator API.
+#[must_use]
+pub(crate) fn server_health_supported(facts: ServerFacts) -> bool {
+    facts.fancy_protocol == Some(FANCY_PROTOCOL_EPOCH)
+}
+
 /// Whether the server's plugins can be looked after from here: the web
 /// client's `isPluginAdminSupported`.
 #[must_use]

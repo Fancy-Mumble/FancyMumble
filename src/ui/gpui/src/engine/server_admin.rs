@@ -6,6 +6,9 @@
 use gpui::SharedString;
 
 pub(crate) use mumble_tauri_lib::engine_api::invites::{InviteInfo, InviteRefusal};
+pub(crate) use mumble_tauri_lib::engine_api::server_health::{
+    HealthGate, HealthLoad, HealthSample, HealthState, ServerHealth, ServiceHealth, StaleBeat,
+};
 pub(crate) use mumble_tauri_lib::engine_api::server_settings::{
     ServerSetting, ServerSettingsSnapshot,
 };
@@ -37,6 +40,8 @@ pub(crate) enum AdminNews {
     AuditEntry(super::AuditEntry),
     /// What it says of its audit log changed.
     AuditFacts(super::AuditFacts),
+    /// How it is, or why that could not be read.
+    Health(Result<ServerHealth, SharedString>),
 }
 
 pub(crate) use mumble_tauri_lib::engine_api::emotes::NewEmote;

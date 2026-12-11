@@ -55,9 +55,8 @@ mod profile_page;
 mod prose;
 mod rail;
 mod rail_arrange;
-mod rich_text;
-mod video_card;
 mod reconnect;
+mod rich_text;
 mod server_editor;
 mod settings;
 mod shared_picture;
@@ -69,69 +68,63 @@ mod staged;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod tests_connect;
-#[cfg(test)]
-mod tests_embeds;
-#[cfg(test)]
-mod tests_player;
-#[cfg(test)]
-mod tests_rail;
-#[cfg(test)]
-mod tests_format_bar;
-#[cfg(test)]
-mod tests_channel_sheet;
-#[cfg(test)]
-mod tests_keyboard;
-#[cfg(test)]
-mod tests_livery;
-#[cfg(test)]
-mod tests_tray;
-#[cfg(test)]
-mod tests_dock;
-#[cfg(test)]
-mod tests_admin_pages;
+mod tests_admin_audit;
 #[cfg(test)]
 mod tests_admin_emotes;
+#[cfg(test)]
+mod tests_admin_files;
+#[cfg(test)]
+mod tests_admin_health;
 #[cfg(test)]
 mod tests_admin_invites;
 #[cfg(test)]
 mod tests_admin_livery;
 #[cfg(test)]
-mod tests_admin_settings;
-#[cfg(test)]
 mod tests_admin_market;
 #[cfg(test)]
-mod tests_admin_audit;
-#[cfg(test)]
-mod tests_admin_files;
+mod tests_admin_pages;
 #[cfg(test)]
 mod tests_admin_server;
 #[cfg(test)]
-mod tests_settings;
-#[cfg(test)]
-mod tests_themes;
-#[cfg(test)]
-mod tests_uploads;
-#[cfg(test)]
-mod tests_settings_profile;
-#[cfg(test)]
-mod tests_words;
-#[cfg(test)]
-mod tests_profile;
-#[cfg(test)]
-mod tests_page;
+mod tests_admin_settings;
 #[cfg(test)]
 mod tests_album;
 #[cfg(test)]
 mod tests_bodies;
 #[cfg(test)]
+mod tests_channel_sheet;
+#[cfg(test)]
+mod tests_connect;
+#[cfg(test)]
+mod tests_dock;
+#[cfg(test)]
+mod tests_embeds;
+#[cfg(test)]
+mod tests_format_bar;
+#[cfg(test)]
 mod tests_gif;
+#[cfg(test)]
+mod tests_keyboard;
 #[cfg(test)]
 mod tests_legacy;
 #[cfg(test)]
+mod tests_livery;
+#[cfg(test)]
 mod tests_members;
 #[cfg(test)]
+mod tests_page;
+#[cfg(test)]
+mod tests_player;
+#[cfg(test)]
+mod tests_profile;
+#[cfg(test)]
+mod tests_rail;
+#[cfg(test)]
+mod tests_settings;
+#[cfg(test)]
 mod tests_settings_more;
+#[cfg(test)]
+mod tests_settings_profile;
 #[cfg(test)]
 mod tests_settings_real;
 #[cfg(test)]
@@ -145,6 +138,12 @@ mod tests_shared_picture;
 #[cfg(test)]
 mod tests_sharing;
 #[cfg(test)]
+mod tests_themes;
+#[cfg(test)]
+mod tests_tray;
+#[cfg(test)]
+mod tests_uploads;
+#[cfg(test)]
 mod tests_user_devices;
 #[cfg(test)]
 mod tests_user_sheet;
@@ -152,11 +151,14 @@ mod tests_user_sheet;
 mod tests_voice_message;
 #[cfg(test)]
 mod tests_voice_settings;
+#[cfg(test)]
+mod tests_words;
 pub(crate) mod text_input;
 mod toasts;
 mod tray;
 mod uploads;
 mod user_sheet;
+mod video_card;
 mod voice_messages;
 mod welcome;
 mod widgets;
@@ -2007,6 +2009,25 @@ impl Shell {
                 self.open_settings_at(&page["settings:".len()..], cx);
             }
             "bans" => self.open_admin_page(admin_pages::AdminPage::Bans, cx),
+            // Once the server's rights are in: an admin page is offered only
+            // by them, and they arrive after the window opens, later still
+            // with a real server to connect to.
+            "health" => cx
+                .spawn(async |shell, cx| {
+                    for _ in 0..30 {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_secs(1))
+                            .await;
+                        let opened = shell.update(cx, |shell, cx| {
+                            shell.open_admin_page(admin_pages::AdminPage::Health, cx);
+                            shell.admin_page() == Some(admin_pages::AdminPage::Health)
+                        });
+                        if opened.unwrap_or(true) {
+                            break;
+                        }
+                    }
+                })
+                .detach(),
             "channel" => {
                 if let Some(channel) = self.snapshot.current_channel {
                     self.open_channel_form(channel, window, cx);
@@ -2666,7 +2687,9 @@ impl Shell {
                 .child(connect::server_column(self, theme, cx))
                 .child(connect::landing(self, theme, cx))
             } else {
-                body.when(self.rail_drawn(theme), |body| body.child(rail::render(self, theme, cx)))
+                body.when(self.rail_drawn(theme), |body| {
+                    body.child(rail::render(self, theme, cx))
+                })
                 // Friends takes the channel column's place, beside the
                 // conversation it opened.
                 .map(|body| {

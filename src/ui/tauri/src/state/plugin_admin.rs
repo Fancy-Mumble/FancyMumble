@@ -232,7 +232,16 @@ impl AppState {
 
     /// A ticket for `scope` from the connected server, and where to use it.
     async fn plugin_operator(&self, scope: &str) -> Result<Operator, String> {
-        let scopes = vec![scope.to_owned()];
+        let ticket = self.operator_ticket(vec![scope.to_owned()]).await?;
+        operator_from_ticket(ticket, scope)
+    }
+
+    /// Ask the connected server for an operator ticket for `scopes`.
+    ///
+    /// # Errors
+    ///
+    /// When not connected, or the server does not answer in time.
+    pub(crate) async fn operator_ticket(&self, scopes: Vec<String>) -> Result<OperatorTicket, String> {
         // The waiter goes in before the request goes out, or a fast reply
         // could arrive with nobody waiting for it.
         let (handle, reply) = {
@@ -245,13 +254,12 @@ impl AppState {
             .send(command::RequestOperatorTicket { scopes })
             .await
             .map_err(|error| format!("Failed to request an operator ticket: {error}"))?;
-        let ticket = tokio::time::timeout(TICKET_TIMEOUT, reply)
+        tokio::time::timeout(TICKET_TIMEOUT, reply)
             .await
             .map_err(|_| {
                 "the server did not answer the operator ticket request in time".to_owned()
             })?
-            .map_err(|_| "the connection closed before the server answered".to_owned())?;
-        operator_from_ticket(ticket, scope)
+            .map_err(|_| "the connection closed before the server answered".to_owned())
     }
 }
 

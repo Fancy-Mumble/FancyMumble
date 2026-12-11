@@ -1938,6 +1938,16 @@ pub(crate) trait Engine: Send + Sync + 'static {
     /// Ask the server's audit log; answered as [`EngineEvent::ServerAdmin`].
     fn audit_query(&self, _query: AuditQuery) {}
 
+    /// Ask how the server is; answered as [`AdminNews::Health`]. An engine
+    /// with no server says nothing.
+    fn server_health(&self) {}
+
+    /// Whether the server publishes its health to an administrator: what
+    /// the health page is offered by.
+    fn publishes_health(&self) -> bool {
+        false
+    }
+
     /// What the server last said of its audit log, if anything.
     fn audit_facts(&self) -> Option<AuditFacts> {
         None

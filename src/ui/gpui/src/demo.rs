@@ -2,8 +2,10 @@
 //! memory, so the view can be drawn, driven and measured on its own.
 
 mod account;
+mod audit_log;
 pub(crate) mod chatter;
 mod directory;
+mod file_store;
 mod file_wire;
 mod gifs;
 mod link_cards;
@@ -11,12 +13,11 @@ pub(crate) mod livery;
 mod onboarding;
 mod profiles;
 mod register;
-mod audit_log;
-mod file_store;
 mod server_admin;
+mod server_health;
 mod server_upkeep;
-mod stats;
 mod shares;
+mod stats;
 mod uploads;
 mod voice;
 
@@ -1867,8 +1868,24 @@ impl Engine for DemoEngine {
 
     fn file_admin(&self, task: crate::engine::FileTask) {
         if let Some(news) = self.admin_desk(|desk| desk.store.answer(task)) {
-            self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Files(news)));
+            self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Files(
+                news,
+            )));
         }
+    }
+
+    fn server_health(&self) {
+        if !self.onboarding_offered() {
+            return;
+        }
+        let answer = self.admin_desk(|desk| desk.health.answer());
+        self.tell(EngineEvent::ServerAdmin(crate::engine::AdminNews::Health(
+            answer,
+        )));
+    }
+
+    fn publishes_health(&self) -> bool {
+        self.onboarding_offered()
     }
 
     fn audit_query(&self, query: crate::engine::AuditQuery) {

@@ -107,18 +107,18 @@ pub(crate) fn typed(text: &str) -> Vec<(std::ops::Range<usize>, Setting)> {
 }
 
 mod account;
+#[cfg(test)]
+mod account_live;
 mod devices;
 mod groups;
+#[cfg(test)]
+mod legacy_live;
 mod livery;
+#[cfg(test)]
+mod onboarding_live;
 mod profile;
 mod server_admin;
 mod server_upkeep;
-#[cfg(test)]
-mod account_live;
-#[cfg(test)]
-mod legacy_live;
-#[cfg(test)]
-mod onboarding_live;
 #[cfg(test)]
 mod share_live;
 
@@ -203,6 +203,9 @@ struct Shared {
     gifs: crate::gif::server::ServerGifs,
     /// Whether the server on screen keeps emotes of its own.
     custom_emotes: std::sync::atomic::AtomicBool,
+    /// The ticket the health dashboard last read the server's health with,
+    /// kept so a poll every few seconds does not ask for a new one each time.
+    health_pass: Mutex<Option<mumble_tauri_lib::engine_api::server_health::OperatorPass>>,
 }
 
 impl Shared {
@@ -1074,6 +1077,7 @@ impl RealEngine {
             pings: Mutex::default(),
             liveries: crate::livery::Ledger::default(),
             custom_emotes: std::sync::atomic::AtomicBool::new(false),
+            health_pass: Mutex::default(),
             first_read: Mutex::default(),
             light: Mutex::default(),
             avatars: Mutex::default(),
@@ -1754,6 +1758,13 @@ impl Engine for RealEngine {
     }
 
     fn connect_with_code(&self, id: &str, password: Option<String>, code: Option<String>) {
+        // A pass is one server's: kept across a change of server, the next
+        // poll would show the last server's health under this one's name.
+        *self
+            .shared
+            .health_pass
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
         let Some(server) = self
             .saved_servers()
             .into_iter()
@@ -1969,6 +1980,14 @@ impl Engine for RealEngine {
 
     fn audit_query(&self, query: crate::engine::AuditQuery) {
         self.shared.audit_query(self.runtime.handle(), query);
+    }
+
+    fn server_health(&self) {
+        self.shared.server_health(self.runtime.handle());
+    }
+
+    fn publishes_health(&self) -> bool {
+        crate::engine::server_health_supported(self.server_facts())
     }
 
     fn audit_facts(&self) -> Option<crate::engine::AuditFacts> {

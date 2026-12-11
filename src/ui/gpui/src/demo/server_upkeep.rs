@@ -23,6 +23,8 @@ pub(crate) struct Desk {
     pub store: super::file_store::Store,
     /// Its audit log.
     pub audit: super::audit_log::Log,
+    /// How it is.
+    pub health: super::server_health::Health,
 }
 
 impl Desk {
@@ -70,6 +72,7 @@ impl Desk {
             asked: Vec::new(),
             store: super::file_store::Store::seeded(),
             audit: super::audit_log::Log::seeded(),
+            health: super::server_health::Health::seeded(),
         }
     }
 

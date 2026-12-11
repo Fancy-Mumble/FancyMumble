@@ -29,6 +29,7 @@ pub mod onboarding;
 pub mod plugins;
 pub mod server_settings;
 pub mod server_admin;
+pub mod server_health;
 pub mod file_admin;
 pub mod audit;
 pub mod voice;

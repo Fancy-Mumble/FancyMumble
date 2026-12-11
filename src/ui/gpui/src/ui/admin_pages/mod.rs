@@ -20,12 +20,14 @@ mod bans_view;
 mod countries;
 mod emotes;
 mod emotes_view;
+mod files;
+mod files_view;
+mod health;
+mod health_view;
 mod invites;
 mod invites_view;
 mod livery;
 mod livery_view;
-mod files;
-mod files_view;
 mod market;
 mod market_detail_view;
 mod market_view;
@@ -37,9 +39,9 @@ mod role_members;
 mod roles;
 mod roles_page;
 mod roles_view;
+mod server_parts;
 mod server_settings;
 mod server_settings_view;
-mod server_parts;
 mod users;
 mod users_view;
 
@@ -53,23 +55,25 @@ use crate::rights::Right;
 use crate::theme::Theme;
 use crate::words::t;
 
+pub(super) use acl_rules::PERMISSIONS;
 #[cfg(test)]
 pub(super) use emotes::Status as EmoteStatus;
+#[cfg(test)]
+pub(super) use files::{Got as FilesGot, HEALTH_EVERY as FILES_HEALTH_EVERY};
+#[cfg(test)]
+pub(super) use health::ASK_EVERY as HEALTH_ASK_EVERY;
 #[cfg(test)]
 pub(super) use invites::DEADLINE as INVITES_DEADLINE;
 #[cfg(test)]
 pub(super) use livery::Slot as LiverySlot;
-#[cfg(test)]
-pub(super) use server_settings::ANSWER as SETTINGS_ANSWER;
-#[cfg(test)]
-pub(super) use files::{Got as FilesGot, HEALTH_EVERY as FILES_HEALTH_EVERY};
 #[cfg(test)]
 pub(super) use market::{
     SEARCH_SETTLES as MARKET_SEARCH_SETTLES, incompatible_words as market_incompatible_words,
 };
 #[cfg(test)]
 pub(super) use plugins::LOAD_TIMEOUT as PLUGINS_LOAD_TIMEOUT;
-pub(super) use acl_rules::PERMISSIONS;
+#[cfg(test)]
+pub(super) use server_settings::ANSWER as SETTINGS_ANSWER;
 pub(super) use users::Act;
 
 /// The channel a server keeps its roles in, as groups.
@@ -90,10 +94,11 @@ pub(super) enum AdminPage {
     Livery,
     AuditLog,
     Invites,
+    Health,
 }
 
 impl AdminPage {
-    pub(super) const ALL: [Self; 12] = [
+    pub(super) const ALL: [Self; 13] = [
         Self::Users,
         Self::Roles,
         Self::Bans,
@@ -106,12 +111,14 @@ impl AdminPage {
         Self::Livery,
         Self::AuditLog,
         Self::Invites,
+        Self::Health,
     ];
 
     /// What the web UI calls it (`AdminPageId`); its entry in the column
     /// is `admin-<id>`.
     pub(super) fn id(self) -> &'static str {
         match self {
+            Self::Health => "serverHealth",
             Self::Users => "users",
             Self::Roles => "roles",
             Self::Bans => "bans",
@@ -135,6 +142,7 @@ impl AdminPage {
     /// What its entry in the column says.
     pub(super) fn name(self) -> SharedString {
         match self {
+            Self::Health => t!("Server health"),
             Self::Users => t!("Users"),
             Self::Roles => t!("Roles"),
             Self::Bans => t!("Ban List"),
@@ -155,6 +163,9 @@ impl AdminPage {
     pub(super) fn allowed(self, shell: &Shell) -> bool {
         let root = shell.root_rights();
         match self {
+            // The server's health is read with a ticket it grants who may
+            // write the root's rules, and only a server that publishes it.
+            Self::Health => shell.engine.publishes_health() && root.has(Right::WRITE),
             // Listing the accounts takes the right to register them.
             Self::Users => root.has(Right::REGISTER),
             // The roles are the root's groups: changing them is writing its
@@ -208,6 +219,7 @@ pub(super) struct Open {
     market: Option<market::Market>,
     files: Option<files::FileServer>,
     audit: Option<audit::Audit>,
+    health: Option<health::HealthPage>,
 }
 
 impl Shell {
@@ -234,8 +246,10 @@ impl Shell {
             market: None,
             files: None,
             audit: None,
+            health: None,
         });
         match page {
+            AdminPage::Health => self.open_health(cx),
             AdminPage::Users => self.open_users(cx),
             AdminPage::Roles => self.open_roles(None, cx),
             AdminPage::Bans => self.open_bans(),
@@ -358,6 +372,7 @@ impl Shell {
             AdminNews::AuditPage(page) => self.audit_took_page(page),
             AdminNews::AuditEntry(entry) => self.audit_took_entry(entry),
             AdminNews::AuditFacts(facts) => self.audit_took_facts(facts),
+            AdminNews::Health(answer) => self.health_news(answer),
         }
         cx.notify();
     }
@@ -387,6 +402,7 @@ impl Shell {
 pub(super) fn render(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> Option<AnyElement> {
     let open = shell.panels.admin_page.as_ref()?;
     let page = match open.page {
+        AdminPage::Health => health_view::render(open.health.as_ref()?, theme, cx),
         AdminPage::Users => users_view::render(open.users.as_ref()?, theme, cx),
         AdminPage::Roles => {
             roles_view::render(open.roles.as_ref()?, shell.icon_budget(), theme, cx)
