@@ -633,9 +633,16 @@ pub struct AuditRecord {
     /// A stored avatar or comment can be fetched with SnapshotQuery.
     #[prost(bool, tag = "10")]
     pub has_snapshot: bool,
-    /// `info`, `notice` or `warning`, from the category.
+    /// `info`, `notice` or `warning`: a self action is `info`, one done to
+    /// somebody else is graded by its category.
     #[prost(string, tag = "11")]
     pub severity: ::prost::alloc::string::String,
+    /// Who it was done to, by name.
+    #[prost(string, tag = "12")]
+    pub target_name: ::prost::alloc::string::String,
+    /// Whether the actor did it to themselves; unset on older entries.
+    #[prost(bool, optional, tag = "13")]
+    pub by_self: ::core::option::Option<bool>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct Page {

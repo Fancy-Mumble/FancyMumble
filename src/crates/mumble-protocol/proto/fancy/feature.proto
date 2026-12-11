@@ -445,8 +445,13 @@ message AuditRecord {
   uint32 target_channel = 9;
   // A stored avatar or comment can be fetched with SnapshotQuery.
   bool has_snapshot = 10;
-  // `info`, `notice` or `warning`, from the category.
+  // `info`, `notice` or `warning`: a self action is `info`, one done to
+  // somebody else is graded by its category.
   string severity = 11;
+  // Who it was done to, by name.
+  string target_name = 12;
+  // Whether the actor did it to themselves; unset on older entries.
+  optional bool by_self = 13;
 }
 
 message Page {

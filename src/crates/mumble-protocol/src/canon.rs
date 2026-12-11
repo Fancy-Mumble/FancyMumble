@@ -850,13 +850,20 @@ fn audit_entry(record: &fancy::feature::AuditRecord) -> mumble_tcp::AuditEntry {
         // say, which the tab shows as info, as it always did.
         severity: (!record.severity.is_empty()).then(|| record.severity.clone()),
         actor_name: Some(record.actor.clone()),
+        target_name: (!record.target_name.is_empty()).then(|| record.target_name.clone()),
         target_user_id: (record.target_account > 0)
             .then(|| u32::try_from(record.target_account).unwrap_or(u32::MAX)),
         channel_id: (record.target_channel > 0).then_some(record.target_channel),
         // The canon's `action` is the verb ("muted", "created"); epoch 0 has no
         // field for it and the tab shows `reason` beside the category, which is
         // where a reader looks for what happened.
-        reason: Some(record.action.clone()),
+        // Marked when the actor did it to themselves: otherwise a user changing
+        // channel and a moderator dragging them read the same.
+        reason: Some(if record.by_self == Some(true) {
+            format!("{} (self)", record.action)
+        } else {
+            record.action.clone()
+        }),
         detail_json: Some(
             serde_json::json!({
                 "id": record.id,
@@ -3978,6 +3985,28 @@ mod tests {
     }
 
     #[test]
+    fn an_audit_entry_names_its_target_and_marks_its_own_actions() {
+        let own = audit_entry(&fancy::feature::AuditRecord {
+            action: "moved".to_owned(),
+            actor: "Sebi".to_owned(),
+            target_name: "Sebi".to_owned(),
+            by_self: Some(true),
+            ..Default::default()
+        });
+        assert_eq!(own.target_name.as_deref(), Some("Sebi"));
+        assert_eq!(own.reason.as_deref(), Some("moved (self)"));
+        let forced = audit_entry(&fancy::feature::AuditRecord {
+            action: "moved".to_owned(),
+            actor: "Sebi".to_owned(),
+            target_name: "Sebi2".to_owned(),
+            by_self: Some(false),
+            ..Default::default()
+        });
+        assert_eq!(forced.target_name.as_deref(), Some("Sebi2"));
+        assert_eq!(forced.reason.as_deref(), Some("moved"));
+    }
+
+    #[test]
     fn an_audit_entry_says_the_servers_severity() {
         let entry = audit_entry(&fancy::feature::AuditRecord {
             category: "audit.ban".to_owned(),
@@ -4204,6 +4233,8 @@ mod tests {
                         target_channel: 3,
                         has_snapshot: true,
                         severity: "warning".to_owned(),
+                        target_name: String::new(),
+                        by_self: None,
                     }],
                     page: Some(fancy::wire::PageInfo {
                         more: true,
